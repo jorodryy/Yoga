@@ -19,14 +19,13 @@ import {
   abrirContenedorPantallaCompleta,
   salirPantallaCompleta,
 } from "../utilidades/pantallaCompleta";
-import { detenerVoz, hablarEjercicio, hablarTexto, soportaVoz } from "../utilidades/vozGuia";
 
 interface PropiedadesEntrenamiento {
   secuencia: Movimiento[];
   indiceInicial?: number;
   iniciarEnPantallaCompleta?: boolean;
-  vozActiva: boolean;
-  alCambiarVoz: (activa: boolean) => void;
+  audioActivo: boolean;
+  alCambiarAudio: (activo: boolean) => void;
   tituloClase?: string;
   tituloSiguienteClase?: string | null;
   alSiguienteClase?: () => void;
@@ -35,18 +34,13 @@ interface PropiedadesEntrenamiento {
 
 const RADIO_CIRCULO = 58;
 const CIRCUNFERENCIA = 2 * Math.PI * RADIO_CIRCULO;
-const CUENTA_REGRESIVA_RUSO: Record<number, string> = {
-  3: "Три",
-  2: "Два",
-  1: "Один",
-};
 
 export function ModalEntrenamiento({
   secuencia,
   indiceInicial = 0,
   iniciarEnPantallaCompleta = false,
-  vozActiva,
-  alCambiarVoz,
+  audioActivo,
+  alCambiarAudio,
   tituloClase,
   tituloSiguienteClase,
   alSiguienteClase,
@@ -57,13 +51,13 @@ export function ModalEntrenamiento({
   const [enPantallaCompleta, setEnPantallaCompleta] = useState(iniciarEnPantallaCompleta);
   const [sesionFinalizada, setSesionFinalizada] = useState(false);
   const contenedorRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const toqueInicioXRef = useRef<number | null>(null);
 
   const movimientoActual = secuencia[indiceActual] ?? secuencia[0];
   const duracionTotal = extraerSegundosSugeridos(movimientoActual.duracion_sugerida);
   const [segundosRestantes, setSegundosRestantes] = useState(duracionTotal);
 
-  // Al cambiar de clase desde pantalla completa, reinicia el recorrido sin salir del modo inmersivo.
   useEffect(() => {
     const indiceValido = Math.min(Math.max(0, indiceInicial), secuencia.length - 1);
     setIndiceActual(indiceValido);
@@ -77,16 +71,21 @@ export function ModalEntrenamiento({
   }, [indiceActual, movimientoActual.duracion_sugerida]);
 
   useEffect(() => {
-    if (!vozActiva || !activo || sesionFinalizada) {
+    const video = videoRef.current;
+    if (!video) {
       return;
     }
-    hablarEjercicio(movimientoActual);
-  }, [indiceActual, vozActiva, activo, sesionFinalizada, movimientoActual]);
+    video.muted = !audioActivo;
+    if (activo) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }, [activo, audioActivo, indiceActual, enPantallaCompleta]);
 
   useEffect(() => {
     function sincronizarSalidaFullscreen(): void {
       if (!document.fullscreenElement && enPantallaCompleta) {
-        // En iOS no existe fullscreenElement, por eso solo sincronizamos cuando el navegador sí lo soporta.
         if (typeof contenedorRef.current?.requestFullscreen === "function") {
           setEnPantallaCompleta(false);
         }
@@ -96,49 +95,35 @@ export function ModalEntrenamiento({
     return () => {
       document.removeEventListener("fullscreenchange", sincronizarSalidaFullscreen);
       salirPantallaCompleta();
-      detenerVoz();
     };
   }, [enPantallaCompleta]);
 
   useEffect(() => {
     if (!activo || sesionFinalizada) {
-      if (!activo) {
-        detenerVoz();
-      }
       return;
     }
 
     const temporizador = window.setInterval(() => {
       setSegundosRestantes((previo) => {
-        const siguienteSegundo = previo - 1;
-        if (vozActiva && CUENTA_REGRESIVA_RUSO[siguienteSegundo]) {
-          hablarTexto(CUENTA_REGRESIVA_RUSO[siguienteSegundo], "ru-RU");
-        }
         if (previo > 1) {
-          return siguienteSegundo;
+          return previo - 1;
         }
         if (indiceActual < secuencia.length - 1) {
           setIndiceActual((siguiente) => siguiente + 1);
           return extraerSegundosSugeridos(secuencia[indiceActual + 1].duracion_sugerida);
         }
         if (alSiguienteClase) {
-          if (vozActiva) {
-            hablarTexto("Класс завершён. Переходим к следующему классу.", "ru-RU");
-          }
           alSiguienteClase();
           return 0;
         }
         setSesionFinalizada(true);
         setActivo(false);
-        if (vozActiva) {
-          hablarTexto("Тренировка завершена. Отличная работа.", "ru-RU");
-        }
         return 0;
       });
     }, 1000);
 
     return () => window.clearInterval(temporizador);
-  }, [activo, indiceActual, secuencia, vozActiva, sesionFinalizada, alSiguienteClase]);
+  }, [activo, indiceActual, secuencia, sesionFinalizada, alSiguienteClase]);
 
   const progreso = duracionTotal > 0 ? segundosRestantes / duracionTotal : 0;
   const desplazamiento = CIRCUNFERENCIA * (1 - progreso);
@@ -147,22 +132,14 @@ export function ModalEntrenamiento({
     if (indiceActual <= 0) {
       return;
     }
-    const nuevoIndice = indiceActual - 1;
     setSesionFinalizada(false);
-    setIndiceActual(nuevoIndice);
-    if (vozActiva) {
-      hablarEjercicio(secuencia[nuevoIndice]);
-    }
+    setIndiceActual((actual) => actual - 1);
   }
 
   function irSiguiente(): void {
     if (indiceActual < secuencia.length - 1) {
-      const nuevoIndice = indiceActual + 1;
       setSesionFinalizada(false);
-      setIndiceActual(nuevoIndice);
-      if (vozActiva) {
-        hablarEjercicio(secuencia[nuevoIndice]);
-      }
+      setIndiceActual((actual) => actual + 1);
       return;
     }
     if (alSiguienteClase) {
@@ -210,19 +187,10 @@ export function ModalEntrenamiento({
     setSesionFinalizada(false);
     setSegundosRestantes(duracionTotal);
     setActivo(true);
-    if (vozActiva) {
-      hablarEjercicio(movimientoActual);
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0;
+      videoRef.current.play().catch(() => {});
     }
-  }
-
-  function alternarVoz(): void {
-    const nuevoEstado = !vozActiva;
-    alCambiarVoz(nuevoEstado);
-    if (!nuevoEstado) {
-      detenerVoz();
-      return;
-    }
-    hablarEjercicio(movimientoActual);
   }
 
   function alternarPantallaCompleta(): void {
@@ -233,15 +201,10 @@ export function ModalEntrenamiento({
     }
     setEnPantallaCompleta(true);
     abrirContenedorPantallaCompleta(contenedorRef.current);
-    // Dispara la voz dentro del gesto táctil para desbloquear audio en móviles iOS y Android.
-    if (vozActiva) {
-      hablarEjercicio(movimientoActual);
-    }
   }
 
   function cerrarModal(): void {
     salirPantallaCompleta();
-    detenerVoz();
     alCerrar();
   }
 
@@ -260,11 +223,12 @@ export function ModalEntrenamiento({
           <div className="video-inmersivo-wrap">
             {movimientoActual.url_mp4 ? (
               <video
+                ref={videoRef}
                 key={movimientoActual.id}
                 src={movimientoActual.url_mp4}
                 autoPlay
                 loop
-                muted
+                muted={!audioActivo}
                 playsInline
               />
             ) : movimientoActual.url_gif ? (
@@ -289,16 +253,14 @@ export function ModalEntrenamiento({
 
             <div className="hud-derecha">
               <div className="hud-reloj">{formatearSegundos(segundosRestantes)}</div>
-              {soportaVoz() && (
-                <button
-                  type="button"
-                  className={`pildora-video${vozActiva ? " pildora-video-acento" : ""}`}
-                  onClick={alternarVoz}
-                  aria-label={vozActiva ? "Silenciar voz" : "Activar voz"}
-                >
-                  {vozActiva ? <Volume2 size={14} /> : <VolumeX size={14} />}
-                </button>
-              )}
+              <button
+                type="button"
+                className={`pildora-video${audioActivo ? " pildora-video-acento" : ""}`}
+                onClick={() => alCambiarAudio(!audioActivo)}
+                aria-label={audioActivo ? "Silenciar audio" : "Activar audio"}
+              >
+                {audioActivo ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              </button>
               <button
                 type="button"
                 className="pildora-video"
@@ -373,17 +335,15 @@ export function ModalEntrenamiento({
               <p className="subtitulo-modal">{movimientoActual.clase_nombre}</p>
             </div>
             <div className="acciones-tarjeta">
-              {soportaVoz() && (
-                <button
-                  type="button"
-                  className={`boton${vozActiva ? " activo-rutina" : ""}`}
-                  onClick={alternarVoz}
-                  title={vozActiva ? "Silenciar voz en ruso" : "Activar voz en ruso"}
-                >
-                  {vozActiva ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                  Voz RU
-                </button>
-              )}
+              <button
+                type="button"
+                className={`boton${audioActivo ? " activo-rutina" : ""}`}
+                onClick={() => alCambiarAudio(!audioActivo)}
+                title={audioActivo ? "Silenciar voz original" : "Activar voz original"}
+              >
+                {audioActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                Audio
+              </button>
               <button
                 type="button"
                 className="boton boton-icono"
@@ -399,11 +359,12 @@ export function ModalEntrenamiento({
             <div className="visor-media" style={{ width: "100%", borderRadius: "14px", cursor: "default" }}>
               {movimientoActual.url_mp4 ? (
                 <video
+                  ref={videoRef}
                   key={movimientoActual.id}
                   src={movimientoActual.url_mp4}
                   autoPlay
                   loop
-                  muted
+                  muted={!audioActivo}
                   playsInline
                 />
               ) : movimientoActual.url_gif ? (

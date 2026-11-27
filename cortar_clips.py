@@ -188,7 +188,13 @@ def exportar_mp4(
     duracion_seg: float,
     filtro_video: str,
     ruta_mp4: Path,
+    incluir_audio: bool,
 ) -> None:
+    argumentos_audio = (
+        ["-c:a", "aac", "-ac", "1", "-ar", "22050", "-b:a", "32k"]
+        if incluir_audio
+        else ["-an"]
+    )
     comando = [
         "ffmpeg",
         "-y",
@@ -200,7 +206,6 @@ def exportar_mp4(
         str(ruta_video),
         "-t",
         f"{duracion_seg:.2f}",
-        "-an",
         "-vf",
         filtro_video,
         "-c:v",
@@ -211,6 +216,7 @@ def exportar_mp4(
         "24",
         "-pix_fmt",
         "yuv420p",
+        *argumentos_audio,
         "-movflags",
         "+faststart",
         str(ruta_mp4),
@@ -249,6 +255,8 @@ def procesar_ejercicio(
     duracion_max: float,
     fuentes: FuentesOverlay,
     estilo_barra: str,
+    incluir_audio: bool,
+    solo_mp4: bool,
     forzar: bool,
 ) -> bool:
     inicio_original = float(corte["inicio_seg"])
@@ -264,7 +272,8 @@ def procesar_ejercicio(
     ruta_mp4 = carpeta_clase_salida / f"{nombre_base}.mp4"
     ruta_gif = carpeta_clase_salida / f"{nombre_base}.gif"
 
-    if ruta_mp4.exists() and ruta_gif.exists() and not forzar:
+    ya_completo = ruta_mp4.exists() and (solo_mp4 or ruta_gif.exists())
+    if ya_completo and not forzar:
         print(f"  Omitido (ya existe): {nombre_base}")
         return True
 
@@ -294,8 +303,16 @@ def procesar_ejercicio(
         )
 
         carpeta_clase_salida.mkdir(parents=True, exist_ok=True)
-        exportar_mp4(ruta_video, inicio_recorte, duracion_recorte, filtro_video, ruta_mp4)
-        exportar_gif_desde_mp4(ruta_mp4, ruta_gif)
+        exportar_mp4(
+            ruta_video,
+            inicio_recorte,
+            duracion_recorte,
+            filtro_video,
+            ruta_mp4,
+            incluir_audio=incluir_audio,
+        )
+        if not solo_mp4:
+            exportar_gif_desde_mp4(ruta_mp4, ruta_gif)
 
     print(f"  Generado: {nombre_base} ({duracion_recorte:.1f}s)")
     return True
@@ -352,6 +369,16 @@ def leer_argumentos() -> argparse.Namespace:
         type=Path,
         default=None,
         help="Ruta opcional a una fuente monoespaciada para el contador.",
+    )
+    analizador.add_argument(
+        "--sin-audio",
+        action="store_true",
+        help="Exporta los clips MP4 sin pista de audio.",
+    )
+    analizador.add_argument(
+        "--solo-mp4",
+        action="store_true",
+        help="Genera únicamente los archivos .mp4 sin regenerar los .gif.",
     )
     analizador.add_argument(
         "--forzar",
@@ -423,6 +450,8 @@ def main() -> int:
                     duracion_max=argumentos.duracion_max,
                     fuentes=fuentes,
                     estilo_barra=argumentos.estilo_barra,
+                    incluir_audio=not argumentos.sin_audio,
+                    solo_mp4=argumentos.solo_mp4,
                     forzar=argumentos.forzar,
                 )
                 if generado:

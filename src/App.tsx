@@ -15,7 +15,6 @@ import {
 import type { CatalogoClases, ClaseYoga, Movimiento } from "./tipos";
 import { importarArchivosLocales } from "./utilidades/tiempo";
 import { construirResumenClase } from "./utilidades/resumenClase";
-import { detenerVoz, hablarEjercicio, soportaVoz } from "./utilidades/vozGuia";
 import { TarjetaMovimiento } from "./componentes/TarjetaMovimiento";
 import { ModalDetalle } from "./componentes/ModalDetalle";
 import { ModalEntrenamiento } from "./componentes/ModalEntrenamiento";
@@ -48,7 +47,7 @@ export function App() {
   const [indiceEntrenamientoInicial, setIndiceEntrenamientoInicial] = useState(0);
   const [abrirEnPantallaCompleta, setAbrirEnPantallaCompleta] = useState(false);
   const [claseEntrenamientoIndice, setClaseEntrenamientoIndice] = useState<number | null>(null);
-  const [vozActiva, setVozActiva] = useState(soportaVoz);
+  const [audioActivo, setAudioActivo] = useState(true);
   const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
 
   const selectorArchivosRef = useRef<HTMLInputElement | null>(null);
@@ -129,7 +128,6 @@ export function App() {
   function abrirClase(idClase: string): void {
     setClaseSeleccionadaId(idClase);
     setIdVideoActivo(null);
-    detenerVoz();
     setBusqueda("");
     setSoloFavoritos(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -138,7 +136,6 @@ export function App() {
   function volverAClases(): void {
     setClaseSeleccionadaId(null);
     setIdVideoActivo(null);
-    detenerVoz();
     setBusqueda("");
     setSoloFavoritos(false);
   }
@@ -146,14 +143,10 @@ export function App() {
   function activarVideoTarjeta(movimiento: Movimiento): void {
     // Al abrir un video nuevo, el ejercicio anterior regresa automáticamente a su avatar.
     setIdVideoActivo(movimiento.id);
-    if (vozActiva) {
-      hablarEjercicio(movimiento);
-    }
   }
 
   function ocultarVideoTarjeta(): void {
     setIdVideoActivo(null);
-    detenerVoz();
   }
 
   function iniciarEntrenamientoClase(
@@ -172,9 +165,6 @@ export function App() {
     setIndiceEntrenamientoInicial(indiceValido);
     setAbrirEnPantallaCompleta(enPantallaCompleta);
     setSecuenciaEntrenamiento(entrada.clase.movimientos);
-    if (vozActiva) {
-      hablarEjercicio(entrada.clase.movimientos[indiceValido]);
-    }
   }
 
   function ampliarEjercicioDeClase(movimiento: Movimiento): void {
@@ -196,18 +186,10 @@ export function App() {
     setIndiceEntrenamientoInicial(0);
     setAbrirEnPantallaCompleta(false);
     setSecuenciaEntrenamiento(movimientosRutina);
-    if (vozActiva) {
-      hablarEjercicio(movimientosRutina[0]);
-    }
   }
 
-  function alternarVozGlobal(): void {
-    setVozActiva((actual) => {
-      if (actual) {
-        detenerVoz();
-      }
-      return !actual;
-    });
+  function alternarAudioGlobal(): void {
+    setAudioActivo((actual) => !actual);
   }
 
   const siguienteClaseIndice =
@@ -375,16 +357,14 @@ export function App() {
             </div>
 
             <div className="grupo-filtros">
-              {soportaVoz() && (
-                <button
-                  type="button"
-                  className={`boton${vozActiva ? " activo-rutina" : ""}`}
-                  onClick={alternarVozGlobal}
-                >
-                  {vozActiva ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                  {vozActiva ? "Voz RU activa" : "Voz RU apagada"}
-                </button>
-              )}
+              <button
+                type="button"
+                className={`boton${audioActivo ? " activo-rutina" : ""}`}
+                onClick={alternarAudioGlobal}
+              >
+                {audioActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                {audioActivo ? "Voz original activa" : "Voz original apagada"}
+              </button>
               <button
                 type="button"
                 className={`boton${soloFavoritos ? " activo-favorito" : ""}`}
@@ -407,10 +387,12 @@ export function App() {
                   key={movimiento.id}
                   movimiento={movimiento}
                   mostrarVideo={idVideoActivo === movimiento.id}
+                  audioActivo={audioActivo}
                   esFavorito={favoritos.includes(movimiento.id)}
                   estaEnRutina={idsRutina.includes(movimiento.id)}
                   alActivarVideo={activarVideoTarjeta}
                   alOcultarVideo={ocultarVideoTarjeta}
+                  alAlternarAudio={alternarAudioGlobal}
                   alAlternarFavorito={alternarFavorito}
                   alAlternarRutina={alternarEnRutina}
                   alAmpliarEjercicio={ampliarEjercicioDeClase}
@@ -461,8 +443,8 @@ export function App() {
           secuencia={secuenciaEntrenamiento}
           indiceInicial={indiceEntrenamientoInicial}
           iniciarEnPantallaCompleta={abrirEnPantallaCompleta}
-          vozActiva={vozActiva}
-          alCambiarVoz={setVozActiva}
+          audioActivo={audioActivo}
+          alCambiarAudio={setAudioActivo}
           tituloClase={
             claseEntrenamientoIndice !== null
               ? resumenesClases[claseEntrenamientoIndice]?.resumen.tituloCorto

@@ -1,17 +1,17 @@
-import { useState } from "react";
 import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus, Volume2, VolumeX } from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
-import { detenerVoz, hablarEjercicio, soportaVoz } from "../utilidades/vozGuia";
 import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
   movimiento: Movimiento;
   mostrarVideo: boolean;
+  audioActivo: boolean;
   esFavorito: boolean;
   estaEnRutina: boolean;
   alActivarVideo: (movimiento: Movimiento) => void;
   alOcultarVideo: () => void;
+  alAlternarAudio: () => void;
   alAlternarFavorito: (idMovimiento: string) => void;
   alAlternarRutina: (idMovimiento: string) => void;
   alAmpliarEjercicio: (movimiento: Movimiento) => void;
@@ -20,27 +20,18 @@ interface PropiedadesTarjeta {
 export function TarjetaMovimiento({
   movimiento,
   mostrarVideo,
+  audioActivo,
   esFavorito,
   estaEnRutina,
   alActivarVideo,
   alOcultarVideo,
+  alAlternarAudio,
   alAlternarFavorito,
   alAlternarRutina,
   alAmpliarEjercicio,
 }: PropiedadesTarjeta) {
-  const [hablando, setHablando] = useState(false);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
-
-  function alternarVoz(): void {
-    if (hablando) {
-      detenerVoz();
-      setHablando(false);
-      return;
-    }
-    setHablando(true);
-    hablarEjercicio(movimiento, () => setHablando(false));
-  }
 
   return (
     <article className={`tarjeta${estaEnRutina ? " en-rutina" : ""}`}>
@@ -57,7 +48,7 @@ export function TarjetaMovimiento({
             src={movimiento.url_mp4}
             autoPlay
             loop
-            muted
+            muted={!audioActivo}
             playsInline
             controls
             preload="metadata"
@@ -135,17 +126,15 @@ export function TarjetaMovimiento({
           {formatearSegundos(movimiento.inicio_seg)} – {formatearSegundos(movimiento.fin_seg)}
         </span>
         <div className="acciones-tarjeta">
-          {soportaVoz() && (
-            <button
-              type="button"
-              className={`boton boton-icono${hablando ? " activo-rutina" : ""}`}
-              onClick={alternarVoz}
-              title={hablando ? "Detener voz" : "Escuchar instrucciones en ruso"}
-              aria-label={hablando ? "Detener voz" : "Escuchar instrucciones en ruso"}
-            >
-              {hablando ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
-          )}
+          <button
+            type="button"
+            className={`boton boton-icono${audioActivo ? " activo-rutina" : ""}`}
+            onClick={alAlternarAudio}
+            title={audioActivo ? "Silenciar voz original" : "Activar voz original"}
+            aria-label={audioActivo ? "Silenciar voz original" : "Activar voz original"}
+          >
+            {audioActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          </button>
           <button
             type="button"
             className={`boton boton-icono${esFavorito ? " activo-favorito" : ""}`}
