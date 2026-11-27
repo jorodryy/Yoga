@@ -60,7 +60,15 @@ export function hablarTexto(
     return;
   }
 
-  window.speechSynthesis.cancel();
+  const sintesis = window.speechSynthesis;
+  // Evita llamar cancel() innecesariamente porque en Safari iOS puede descartar la locución siguiente.
+  if (sintesis.speaking || sintesis.pending) {
+    sintesis.cancel();
+  }
+  if (sintesis.paused) {
+    sintesis.resume();
+  }
+
   const locucion = new SpeechSynthesisUtterance(texto);
   locucion.lang = idioma;
   locucion.rate = 0.95;
@@ -77,7 +85,7 @@ export function hablarTexto(
     locucion.onerror = alTerminar;
   }
 
-  window.speechSynthesis.speak(locucion);
+  sintesis.speak(locucion);
 }
 
 export function hablarEjercicio(movimiento: Movimiento, alTerminar?: () => void): void {

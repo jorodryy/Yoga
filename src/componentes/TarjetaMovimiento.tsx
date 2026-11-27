@@ -1,33 +1,43 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus, Volume2, VolumeX } from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
-import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
 import { detenerVoz, hablarEjercicio, soportaVoz } from "../utilidades/vozGuia";
 import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
   movimiento: Movimiento;
+  vozActivaGlobal: boolean;
   esFavorito: boolean;
   estaEnRutina: boolean;
   alAlternarFavorito: (idMovimiento: string) => void;
   alAlternarRutina: (idMovimiento: string) => void;
   alInspeccionar: (movimiento: Movimiento) => void;
+  alAmpliarEjercicio: (movimiento: Movimiento) => void;
 }
 
 export function TarjetaMovimiento({
   movimiento,
+  vozActivaGlobal,
   esFavorito,
   estaEnRutina,
   alAlternarFavorito,
   alAlternarRutina,
   alInspeccionar,
+  alAmpliarEjercicio,
 }: PropiedadesTarjeta) {
   const [mostrarVideo, setMostrarVideo] = useState(false);
   const [hablando, setHablando] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
+
+  function reproducirVozActual(): void {
+    if (!soportaVoz()) {
+      return;
+    }
+    setHablando(true);
+    hablarEjercicio(movimiento, () => setHablando(false));
+  }
 
   function alternarVoz(): void {
     if (hablando) {
@@ -35,16 +45,26 @@ export function TarjetaMovimiento({
       setHablando(false);
       return;
     }
-    setHablando(true);
-    hablarEjercicio(movimiento, () => setHablando(false));
+    reproducirVozActual();
   }
 
-  function alternarReproduccion(): void {
+  function abrirVideoMiniatura(): void {
     if (!tieneClip) {
       alInspeccionar(movimiento);
       return;
     }
-    setMostrarVideo((actual) => !actual);
+    setMostrarVideo(true);
+    if (vozActivaGlobal) {
+      reproducirVozActual();
+    }
+  }
+
+  function cerrarVideoMiniatura(): void {
+    setMostrarVideo(false);
+    if (hablando) {
+      detenerVoz();
+      setHablando(false);
+    }
   }
 
   return (
@@ -53,13 +73,12 @@ export function TarjetaMovimiento({
         className="visor-media"
         onClick={() => {
           if (!mostrarVideo) {
-            alternarReproduccion();
+            abrirVideoMiniatura();
           }
         }}
       >
         {mostrarVideo && movimiento.url_mp4 ? (
           <video
-            ref={videoRef}
             src={movimiento.url_mp4}
             autoPlay
             loop
@@ -92,7 +111,7 @@ export function TarjetaMovimiento({
             className="boton-ver-video"
             onClick={(evento) => {
               evento.stopPropagation();
-              alternarReproduccion();
+              abrirVideoMiniatura();
             }}
           >
             <Play size={13} />
@@ -107,25 +126,23 @@ export function TarjetaMovimiento({
               className="pildora-video"
               onClick={(evento) => {
                 evento.stopPropagation();
-                setMostrarVideo(false);
+                cerrarVideoMiniatura();
               }}
             >
               <EyeOff size={13} />
               Avatar
             </button>
-            {movimiento.url_mp4 && (
-              <button
-                type="button"
-                className="pildora-video pildora-video-acento"
-                onClick={(evento) => {
-                  evento.stopPropagation();
-                  abrirPantallaCompleta(videoRef.current);
-                }}
-              >
-                <Fullscreen size={13} />
-                Pantalla completa
-              </button>
-            )}
+            <button
+              type="button"
+              className="pildora-video pildora-video-acento"
+              onClick={(evento) => {
+                evento.stopPropagation();
+                alAmpliarEjercicio(movimiento);
+              }}
+            >
+              <Fullscreen size={13} />
+              Pantalla completa
+            </button>
           </div>
         )}
       </div>
@@ -148,8 +165,8 @@ export function TarjetaMovimiento({
               type="button"
               className={`boton boton-icono${hablando ? " activo-rutina" : ""}`}
               onClick={alternarVoz}
-              title={hablando ? "Detener voz" : "Escuchar instrucciones"}
-              aria-label={hablando ? "Detener voz" : "Escuchar instrucciones"}
+              title={hablando ? "Detener voz" : "Escuchar instrucciones en ruso"}
+              aria-label={hablando ? "Detener voz" : "Escuchar instrucciones en ruso"}
             >
               {hablando ? <VolumeX size={15} /> : <Volume2 size={15} />}
             </button>
@@ -175,9 +192,9 @@ export function TarjetaMovimiento({
           <button
             type="button"
             className="boton boton-icono"
-            onClick={() => alInspeccionar(movimiento)}
-            title="Ver detalle del corte"
-            aria-label="Ver detalle del corte"
+            onClick={() => alAmpliarEjercicio(movimiento)}
+            title="Ampliar a pantalla completa con temporizador"
+            aria-label="Ampliar a pantalla completa con temporizador"
           >
             <Maximize2 size={15} />
           </button>

@@ -23,6 +23,10 @@ import { detenerVoz, hablarEjercicio, hablarTexto, soportaVoz } from "../utilida
 
 interface PropiedadesEntrenamiento {
   secuencia: Movimiento[];
+  indiceInicial?: number;
+  iniciarEnPantallaCompleta?: boolean;
+  vozActiva: boolean;
+  alCambiarVoz: (activa: boolean) => void;
   tituloClase?: string;
   tituloSiguienteClase?: string | null;
   alSiguienteClase?: () => void;
@@ -39,15 +43,18 @@ const CUENTA_REGRESIVA_RUSO: Record<number, string> = {
 
 export function ModalEntrenamiento({
   secuencia,
+  indiceInicial = 0,
+  iniciarEnPantallaCompleta = false,
+  vozActiva,
+  alCambiarVoz,
   tituloClase,
   tituloSiguienteClase,
   alSiguienteClase,
   alCerrar,
 }: PropiedadesEntrenamiento) {
-  const [indiceActual, setIndiceActual] = useState(0);
+  const [indiceActual, setIndiceActual] = useState(indiceInicial);
   const [activo, setActivo] = useState(true);
-  const [vozActiva, setVozActiva] = useState(soportaVoz);
-  const [enPantallaCompleta, setEnPantallaCompleta] = useState(false);
+  const [enPantallaCompleta, setEnPantallaCompleta] = useState(iniciarEnPantallaCompleta);
   const [sesionFinalizada, setSesionFinalizada] = useState(false);
   const contenedorRef = useRef<HTMLDivElement | null>(null);
 
@@ -57,11 +64,12 @@ export function ModalEntrenamiento({
 
   // Al cambiar de clase desde pantalla completa, reinicia el recorrido sin salir del modo inmersivo.
   useEffect(() => {
-    setIndiceActual(0);
+    const indiceValido = Math.min(Math.max(0, indiceInicial), secuencia.length - 1);
+    setIndiceActual(indiceValido);
     setSesionFinalizada(false);
     setActivo(true);
-    setSegundosRestantes(extraerSegundosSugeridos(secuencia[0].duracion_sugerida));
-  }, [secuencia]);
+    setSegundosRestantes(extraerSegundosSugeridos(secuencia[indiceValido].duracion_sugerida));
+  }, [secuencia, indiceInicial]);
 
   useEffect(() => {
     setSegundosRestantes(extraerSegundosSugeridos(movimientoActual.duracion_sugerida));
@@ -160,12 +168,13 @@ export function ModalEntrenamiento({
   }
 
   function alternarVoz(): void {
-    setVozActiva((estado) => {
-      if (estado) {
-        detenerVoz();
-      }
-      return !estado;
-    });
+    const nuevoEstado = !vozActiva;
+    alCambiarVoz(nuevoEstado);
+    if (!nuevoEstado) {
+      detenerVoz();
+      return;
+    }
+    hablarEjercicio(movimientoActual);
   }
 
   function alternarPantallaCompleta(): void {
@@ -176,6 +185,10 @@ export function ModalEntrenamiento({
     }
     setEnPantallaCompleta(true);
     abrirContenedorPantallaCompleta(contenedorRef.current);
+    // Dispara la voz dentro del gesto táctil para desbloquear audio en móviles iOS y Android.
+    if (vozActiva) {
+      hablarEjercicio(movimientoActual);
+    }
   }
 
   function cerrarModal(): void {

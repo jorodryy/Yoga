@@ -9,10 +9,13 @@ import {
   Play,
   Search,
   Trash2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import type { CatalogoClases, ClaseYoga, Movimiento } from "./tipos";
 import { importarArchivosLocales } from "./utilidades/tiempo";
 import { construirResumenClase } from "./utilidades/resumenClase";
+import { detenerVoz, hablarEjercicio, soportaVoz } from "./utilidades/vozGuia";
 import { TarjetaMovimiento } from "./componentes/TarjetaMovimiento";
 import { ModalDetalle } from "./componentes/ModalDetalle";
 import { ModalEntrenamiento } from "./componentes/ModalEntrenamiento";
@@ -41,7 +44,10 @@ export function App() {
   const [idsRutina, setIdsRutina] = useState<string[]>([]);
   const [movimientoDetalle, setMovimientoDetalle] = useState<Movimiento | null>(null);
   const [secuenciaEntrenamiento, setSecuenciaEntrenamiento] = useState<Movimiento[] | null>(null);
+  const [indiceEntrenamientoInicial, setIndiceEntrenamientoInicial] = useState(0);
+  const [abrirEnPantallaCompleta, setAbrirEnPantallaCompleta] = useState(false);
   const [claseEntrenamientoIndice, setClaseEntrenamientoIndice] = useState<number | null>(null);
+  const [vozActiva, setVozActiva] = useState(soportaVoz);
   const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
 
   const selectorArchivosRef = useRef<HTMLInputElement | null>(null);
@@ -132,14 +138,35 @@ export function App() {
     setSoloFavoritos(false);
   }
 
-  function iniciarEntrenamientoClase(indiceClase: number): void {
+  function iniciarEntrenamientoClase(
+    indiceClase: number,
+    indiceEjercicio: number = 0,
+    enPantallaCompleta: boolean = false
+  ): void {
     const entrada = resumenesClases[indiceClase];
     if (!entrada || entrada.clase.movimientos.length === 0) {
       return;
     }
+    const indiceValido = Math.min(Math.max(0, indiceEjercicio), entrada.clase.movimientos.length - 1);
     setClaseSeleccionadaId(entrada.clase.id);
     setClaseEntrenamientoIndice(indiceClase);
+    setIndiceEntrenamientoInicial(indiceValido);
+    setAbrirEnPantallaCompleta(enPantallaCompleta);
     setSecuenciaEntrenamiento(entrada.clase.movimientos);
+    if (vozActiva) {
+      hablarEjercicio(entrada.clase.movimientos[indiceValido]);
+    }
+  }
+
+  function ampliarEjercicioDeClase(movimiento: Movimiento): void {
+    if (!claseActual) {
+      return;
+    }
+    const indiceClase = claseActual.resumen.numeroClase - 1;
+    const indiceEjercicio = claseActual.clase.movimientos.findIndex(
+      (candidato) => candidato.id === movimiento.id
+    );
+    iniciarEntrenamientoClase(indiceClase, Math.max(0, indiceEjercicio), true);
   }
 
   function iniciarEntrenamientoRutina(): void {
@@ -147,7 +174,21 @@ export function App() {
       return;
     }
     setClaseEntrenamientoIndice(null);
+    setIndiceEntrenamientoInicial(0);
+    setAbrirEnPantallaCompleta(false);
     setSecuenciaEntrenamiento(movimientosRutina);
+    if (vozActiva) {
+      hablarEjercicio(movimientosRutina[0]);
+    }
+  }
+
+  function alternarVozGlobal(): void {
+    setVozActiva((actual) => {
+      if (actual) {
+        detenerVoz();
+      }
+      return !actual;
+    });
   }
 
   const siguienteClaseIndice =
@@ -315,6 +356,16 @@ export function App() {
             </div>
 
             <div className="grupo-filtros">
+              {soportaVoz() && (
+                <button
+                  type="button"
+                  className={`boton${vozActiva ? " activo-rutina" : ""}`}
+                  onClick={alternarVozGlobal}
+                >
+                  {vozActiva ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                  {vozActiva ? "Voz RU activa" : "Voz RU apagada"}
+                </button>
+              )}
               <button
                 type="button"
                 className={`boton${soloFavoritos ? " activo-favorito" : ""}`}
@@ -336,11 +387,13 @@ export function App() {
                 <TarjetaMovimiento
                   key={movimiento.id}
                   movimiento={movimiento}
+                  vozActivaGlobal={vozActiva}
                   esFavorito={favoritos.includes(movimiento.id)}
                   estaEnRutina={idsRutina.includes(movimiento.id)}
                   alAlternarFavorito={alternarFavorito}
                   alAlternarRutina={alternarEnRutina}
                   alInspeccionar={setMovimientoDetalle}
+                  alAmpliarEjercicio={ampliarEjercicioDeClase}
                 />
               ))}
             </section>
@@ -386,6 +439,10 @@ export function App() {
       {secuenciaEntrenamiento && secuenciaEntrenamiento.length > 0 && (
         <ModalEntrenamiento
           secuencia={secuenciaEntrenamiento}
+          indiceInicial={indiceEntrenamientoInicial}
+          iniciarEnPantallaCompleta={abrirEnPantallaCompleta}
+          vozActiva={vozActiva}
+          alCambiarVoz={setVozActiva}
           tituloClase={
             claseEntrenamientoIndice !== null
               ? resumenesClases[claseEntrenamientoIndice]?.resumen.tituloCorto
@@ -398,12 +455,13 @@ export function App() {
           }
           alSiguienteClase={
             siguienteClaseIndice !== null
-              ? () => iniciarEntrenamientoClase(siguienteClaseIndice)
+              ? () => iniciarEntrenamientoClase(siguienteClaseIndice, 0, true)
               : undefined
           }
           alCerrar={() => {
             setSecuenciaEntrenamiento(null);
             setClaseEntrenamientoIndice(null);
+            setAbrirEnPantallaCompleta(false);
           }}
         />
       )}
