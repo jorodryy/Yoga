@@ -7,37 +7,30 @@ import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
   movimiento: Movimiento;
-  vozActivaGlobal: boolean;
+  mostrarVideo: boolean;
   esFavorito: boolean;
   estaEnRutina: boolean;
+  alActivarVideo: (movimiento: Movimiento) => void;
+  alOcultarVideo: () => void;
   alAlternarFavorito: (idMovimiento: string) => void;
   alAlternarRutina: (idMovimiento: string) => void;
-  alInspeccionar: (movimiento: Movimiento) => void;
   alAmpliarEjercicio: (movimiento: Movimiento) => void;
 }
 
 export function TarjetaMovimiento({
   movimiento,
-  vozActivaGlobal,
+  mostrarVideo,
   esFavorito,
   estaEnRutina,
+  alActivarVideo,
+  alOcultarVideo,
   alAlternarFavorito,
   alAlternarRutina,
-  alInspeccionar,
   alAmpliarEjercicio,
 }: PropiedadesTarjeta) {
-  const [mostrarVideo, setMostrarVideo] = useState(false);
   const [hablando, setHablando] = useState(false);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
-
-  function reproducirVozActual(): void {
-    if (!soportaVoz()) {
-      return;
-    }
-    setHablando(true);
-    hablarEjercicio(movimiento, () => setHablando(false));
-  }
 
   function alternarVoz(): void {
     if (hablando) {
@@ -45,26 +38,8 @@ export function TarjetaMovimiento({
       setHablando(false);
       return;
     }
-    reproducirVozActual();
-  }
-
-  function abrirVideoMiniatura(): void {
-    if (!tieneClip) {
-      alInspeccionar(movimiento);
-      return;
-    }
-    setMostrarVideo(true);
-    if (vozActivaGlobal) {
-      reproducirVozActual();
-    }
-  }
-
-  function cerrarVideoMiniatura(): void {
-    setMostrarVideo(false);
-    if (hablando) {
-      detenerVoz();
-      setHablando(false);
-    }
+    setHablando(true);
+    hablarEjercicio(movimiento, () => setHablando(false));
   }
 
   return (
@@ -73,7 +48,7 @@ export function TarjetaMovimiento({
         className="visor-media"
         onClick={() => {
           if (!mostrarVideo) {
-            abrirVideoMiniatura();
+            alActivarVideo(movimiento);
           }
         }}
       >
@@ -111,7 +86,7 @@ export function TarjetaMovimiento({
             className="boton-ver-video"
             onClick={(evento) => {
               evento.stopPropagation();
-              abrirVideoMiniatura();
+              alActivarVideo(movimiento);
             }}
           >
             <Play size={13} />
@@ -126,7 +101,7 @@ export function TarjetaMovimiento({
               className="pildora-video"
               onClick={(evento) => {
                 evento.stopPropagation();
-                cerrarVideoMiniatura();
+                alOcultarVideo();
               }}
             >
               <EyeOff size={13} />

@@ -43,6 +43,7 @@ export function App() {
   const [favoritos, setFavoritos] = useState<string[]>(cargarFavoritosGuardados);
   const [idsRutina, setIdsRutina] = useState<string[]>([]);
   const [movimientoDetalle, setMovimientoDetalle] = useState<Movimiento | null>(null);
+  const [idVideoActivo, setIdVideoActivo] = useState<string | null>(null);
   const [secuenciaEntrenamiento, setSecuenciaEntrenamiento] = useState<Movimiento[] | null>(null);
   const [indiceEntrenamientoInicial, setIndiceEntrenamientoInicial] = useState(0);
   const [abrirEnPantallaCompleta, setAbrirEnPantallaCompleta] = useState(false);
@@ -127,6 +128,8 @@ export function App() {
 
   function abrirClase(idClase: string): void {
     setClaseSeleccionadaId(idClase);
+    setIdVideoActivo(null);
+    detenerVoz();
     setBusqueda("");
     setSoloFavoritos(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -134,8 +137,23 @@ export function App() {
 
   function volverAClases(): void {
     setClaseSeleccionadaId(null);
+    setIdVideoActivo(null);
+    detenerVoz();
     setBusqueda("");
     setSoloFavoritos(false);
+  }
+
+  function activarVideoTarjeta(movimiento: Movimiento): void {
+    // Al abrir un video nuevo, el ejercicio anterior regresa automáticamente a su avatar.
+    setIdVideoActivo(movimiento.id);
+    if (vozActiva) {
+      hablarEjercicio(movimiento);
+    }
+  }
+
+  function ocultarVideoTarjeta(): void {
+    setIdVideoActivo(null);
+    detenerVoz();
   }
 
   function iniciarEntrenamientoClase(
@@ -149,6 +167,7 @@ export function App() {
     }
     const indiceValido = Math.min(Math.max(0, indiceEjercicio), entrada.clase.movimientos.length - 1);
     setClaseSeleccionadaId(entrada.clase.id);
+    setIdVideoActivo(null);
     setClaseEntrenamientoIndice(indiceClase);
     setIndiceEntrenamientoInicial(indiceValido);
     setAbrirEnPantallaCompleta(enPantallaCompleta);
@@ -387,12 +406,13 @@ export function App() {
                 <TarjetaMovimiento
                   key={movimiento.id}
                   movimiento={movimiento}
-                  vozActivaGlobal={vozActiva}
+                  mostrarVideo={idVideoActivo === movimiento.id}
                   esFavorito={favoritos.includes(movimiento.id)}
                   estaEnRutina={idsRutina.includes(movimiento.id)}
+                  alActivarVideo={activarVideoTarjeta}
+                  alOcultarVideo={ocultarVideoTarjeta}
                   alAlternarFavorito={alternarFavorito}
                   alAlternarRutina={alternarEnRutina}
-                  alInspeccionar={setMovimientoDetalle}
                   alAmpliarEjercicio={ampliarEjercicioDeClase}
                 />
               ))}
