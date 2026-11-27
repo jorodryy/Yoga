@@ -28,6 +28,13 @@ def copiar_si_existe(origen: Path, destino: Path) -> str | None:
     return f"/datos/clips/{destino.parent.name}/{destino.name}"
 
 
+def buscar_clip_por_indice(carpeta_clase: Path, indice: int, extension: str) -> Path | None:
+    if not carpeta_clase.is_dir():
+        return None
+    coincidencias = sorted(carpeta_clase.glob(f"{indice:02d}_*.{extension}"))
+    return coincidencias[0] if coincidencias else None
+
+
 def construir_catalogo(
     carpeta_cortes: Path,
     carpeta_clips: Path,
@@ -42,18 +49,29 @@ def construir_catalogo(
         if not isinstance(ejercicios, list):
             continue
 
+        carpeta_clips_clase = carpeta_clips / id_clase
         movimientos: list[dict] = []
         for indice, corte in enumerate(ejercicios, start=1):
             nombre = str(corte.get("nombre_movimiento", "Movimiento")).strip()
-            nombre_base = f"{indice:02d}_{generar_slug(nombre)}"
+            ruta_mp4_origen = buscar_clip_por_indice(carpeta_clips_clase, indice, "mp4")
+            ruta_gif_origen = buscar_clip_por_indice(carpeta_clips_clase, indice, "gif")
 
-            ruta_mp4_origen = carpeta_clips / id_clase / f"{nombre_base}.mp4"
-            ruta_gif_origen = carpeta_clips / id_clase / f"{nombre_base}.gif"
-            ruta_mp4_destino = carpeta_public_datos / "clips" / id_clase / f"{nombre_base}.mp4"
-            ruta_gif_destino = carpeta_public_datos / "clips" / id_clase / f"{nombre_base}.gif"
-
-            url_mp4 = copiar_si_existe(ruta_mp4_origen, ruta_mp4_destino)
-            url_gif = copiar_si_existe(ruta_gif_origen, ruta_gif_destino)
+            url_mp4 = (
+                copiar_si_existe(
+                    ruta_mp4_origen,
+                    carpeta_public_datos / "clips" / id_clase / ruta_mp4_origen.name,
+                )
+                if ruta_mp4_origen
+                else None
+            )
+            url_gif = (
+                copiar_si_existe(
+                    ruta_gif_origen,
+                    carpeta_public_datos / "clips" / id_clase / ruta_gif_origen.name,
+                )
+                if ruta_gif_origen
+                else None
+            )
 
             movimientos.append(
                 {
