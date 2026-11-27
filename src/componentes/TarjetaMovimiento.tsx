@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus } from "lucide-react";
+import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus, Volume2, VolumeX } from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
 import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
+import { detenerVoz, hablarEjercicio, soportaVoz } from "../utilidades/vozGuia";
 import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
@@ -23,9 +24,20 @@ export function TarjetaMovimiento({
   alInspeccionar,
 }: PropiedadesTarjeta) {
   const [mostrarVideo, setMostrarVideo] = useState(false);
+  const [hablando, setHablando] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
+
+  function alternarVoz(): void {
+    if (hablando) {
+      detenerVoz();
+      setHablando(false);
+      return;
+    }
+    setHablando(true);
+    hablarEjercicio(movimiento, () => setHablando(false));
+  }
 
   function alternarReproduccion(): void {
     if (!tieneClip) {
@@ -131,6 +143,17 @@ export function TarjetaMovimiento({
           {formatearSegundos(movimiento.inicio_seg)} – {formatearSegundos(movimiento.fin_seg)}
         </span>
         <div className="acciones-tarjeta">
+          {soportaVoz() && (
+            <button
+              type="button"
+              className={`boton boton-icono${hablando ? " activo-rutina" : ""}`}
+              onClick={alternarVoz}
+              title={hablando ? "Detener voz" : "Escuchar instrucciones"}
+              aria-label={hablando ? "Detener voz" : "Escuchar instrucciones"}
+            >
+              {hablando ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          )}
           <button
             type="button"
             className={`boton boton-icono${esFavorito ? " activo-favorito" : ""}`}

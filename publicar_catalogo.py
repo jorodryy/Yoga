@@ -35,6 +35,35 @@ def buscar_clip_por_indice(carpeta_clase: Path, indice: int, extension: str) -> 
     return coincidencias[0] if coincidencias else None
 
 
+def extraer_instruccion_ruso(
+    segmentos_transcripcion: list[dict],
+    inicio_seg: int,
+    fin_seg: int,
+    largo_max: int = 240,
+) -> str | None:
+    if not segmentos_transcripcion:
+        return None
+
+    ventana_inicio = max(0, inicio_seg - 8)
+    ventana_fin = fin_seg + 2
+    frases = [
+        str(segmento.get("texto", "")).strip()
+        for segmento in segmentos_transcripcion
+        if float(segmento.get("fin", 0)) >= ventana_inicio
+        and float(segmento.get("inicio", 0)) <= ventana_fin
+        and str(segmento.get("texto", "")).strip()
+    ]
+    if not frases:
+        return None
+
+    texto_completo = " ".join(frases)
+    if len(texto_completo) <= largo_max:
+        return texto_completo
+
+    recortado = texto_completo[:largo_max].rsplit(" ", 1)[0].rstrip(",;:")
+    return f"{recortado}."
+
+
 def construir_catalogo(
     carpeta_cortes: Path,
     carpeta_clips: Path,
@@ -54,10 +83,19 @@ def construir_catalogo(
         if not isinstance(ejercicios, list):
             continue
 
+        ruta_transcripcion = ruta_cortes.parent / "transcripcion.json"
+        segmentos_transcripcion = (
+            json.loads(ruta_transcripcion.read_text(encoding="utf-8"))
+            if ruta_transcripcion.is_file()
+            else []
+        )
+
         carpeta_clips_clase = carpeta_clips / id_clase
         movimientos: list[dict] = []
         for indice, corte in enumerate(ejercicios, start=1):
             nombre = str(corte.get("nombre_movimiento", "Movimiento")).strip()
+            inicio_seg = int(corte.get("inicio_seg", 0))
+            fin_seg = int(corte.get("fin_seg", 0))
             ruta_mp4_origen = buscar_clip_por_indice(carpeta_clips_clase, indice, "mp4")
             ruta_gif_origen = (
                 buscar_clip_por_indice(carpeta_clips_clase, indice, "gif")
@@ -88,10 +126,15 @@ def construir_catalogo(
                     "clase_id": id_clase,
                     "clase_nombre": formatear_titulo_clase(id_clase),
                     "indice": indice,
-                    "inicio_seg": int(corte.get("inicio_seg", 0)),
-                    "fin_seg": int(corte.get("fin_seg", 0)),
+                    "inicio_seg": inicio_seg,
+                    "fin_seg": fin_seg,
                     "nombre_movimiento": nombre,
                     "instruccion_corta": str(corte.get("instruccion_corta", "")).strip(),
+                    "instruccion_ruso": extraer_instruccion_ruso(
+                        segmentos_transcripcion,
+                        inicio_seg,
+                        fin_seg,
+                    ),
                     "duracion_sugerida": str(corte.get("duracion_sugerida", "30 seg")).strip(),
                     "url_mp4": url_mp4,
                     "url_gif": url_gif,

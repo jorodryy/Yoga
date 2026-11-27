@@ -7,6 +7,7 @@ export interface Movimiento {
   fin_seg: number;
   nombre_movimiento: string;
   instruccion_corta: string;
+  instruccion_ruso?: string | null;
   duracion_sugerida: string;
   url_mp4: string | null;
   url_gif: string | null;

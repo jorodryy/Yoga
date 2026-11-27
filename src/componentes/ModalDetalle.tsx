@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
-import { Check, Copy, Film, Fullscreen, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Film, Fullscreen, Volume2, X } from "lucide-react";
 import type { FormatoVista, Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
 import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
+import { detenerVoz, hablarEjercicio, soportaVoz } from "../utilidades/vozGuia";
 
 interface PropiedadesDetalle {
   movimiento: Movimiento;
@@ -15,6 +16,10 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
   );
   const [copiado, setCopiado] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    return () => detenerVoz();
+  }, []);
 
   const corteJson = JSON.stringify(
     {
@@ -73,6 +78,16 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
             >
               <Fullscreen size={15} />
               Pantalla completa
+            </button>
+          )}
+          {soportaVoz() && (
+            <button
+              type="button"
+              className="boton boton-secundario"
+              onClick={() => hablarEjercicio(movimiento)}
+            >
+              <Volume2 size={15} />
+              Escuchar en ruso
             </button>
           )}
           <div className="selector-formato">
