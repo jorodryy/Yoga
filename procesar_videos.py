@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -17,13 +18,12 @@ CARPETA_VIDEOS_DEFECTO = Path("/Volumes/Mi T5/AnimalYoga")
 CARPETA_SALIDA_DEFECTO = Path("/Volumes/Mi T5/YogaJR/salida")
 EXTENSIONES_VIDEO = {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm"}
 INTERVALO_CAPTURAS_SEG = 4
-INTERVALO_REFINAMIENTO_SEG = 2
 # Límite conservador para mantenerse por debajo del tope de 20 MB por petición inline en Gemini.
 CAPTURAS_POR_LOTE = 150
 MINIMO_PALABRAS_VOZ = 15
 PALABRAS_POR_MINUTO_MINIMAS = 12.0
 MODELO_WHISPER_DEFECTO = "small"
-MODELO_GEMINI_DEFECTO = "gemini-2.5-flash"
+MODELO_GEMINI_DEFECTO = "gemini-3.5-flash-lite"
 
 INSTRUCCION_BASE_GEMINI = (
     "Eres un entrenador experto en yoga y animal flow. "
@@ -37,7 +37,9 @@ INSTRUCCION_BASE_GEMINI = (
     "nombre_movimiento (nombre claro del ejercicio), "
     "instruccion_corta (máximo 5 palabras con clave técnica) y "
     "duracion_sugerida (por ejemplo '30 seg' o '4 reps'). "
-    "Responde en español."
+    "OBLIGATORIO: Aunque la transcripción esté en ruso, inglés u otro idioma, "
+    "escribe TODOS los campos (nombre_movimiento, instruccion_corta y duracion_sugerida) "
+    "estrictamente en ESPAÑOL usando solo alfabeto latino."
 )
 
 
@@ -54,9 +56,14 @@ class RespuestaCortes(BaseModel):
 
 
 class VentanaEjecucion(BaseModel):
+    indice: int
     hay_ejecucion: bool
     inicio_seg: int
     fin_seg: int
+
+
+class RespuestaRefinamiento(BaseModel):
+    ventanas: list[VentanaEjecucion]
 
 
 def verificar_binarios_sistema() -> None:
@@ -213,112 +220,143 @@ def extraer_capturas(
     ]
 
 
-def extraer_capturas_rango(
-    ruta_video: Path,
-    carpeta_capturas: Path,
-    inicio_seg: int,
-    fin_seg: int,
-    intervalo_seg: int,
-) -> list[tuple[int, Path]]:
-    duracion_rango = max(1, fin_seg - inicio_seg)
-    paso_efectivo = max(intervalo_seg, (duracion_rango // 40) + 1)
-    patron_salida = carpeta_capturas / "ref_%05d.jpg"
-    filtro = f"fps=1/{paso_efectivo}:round=down,scale='min(480,iw)':-2"
+def invocar_gemini_con_reintento(
+    cliente_gemini: genai.Client,
+    modelo_gemini: str,
+    contenidos: list,
+    esquema_respuesta: type[BaseModel],
+    temperatura: float,
+) -> str:
+    esperas_seg = (5, 15, 30)
+    for intento, espera in enumerate((*esperas_seg, 0), start=1):
+        try:
+            salida_modelo = cliente_gemini.models.generate_content(
+                model=modelo_gemini,
+                contents=contenidos,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=esquema_respuesta,
+                    temperature=temperatura,
+                ),
+            )
+            return salida_modelo.text or ""
+        except Exception as error:
+            mensaje = str(error)
+            es_cuota_diaria = "PerDay" in mensaje or "per day" in mensaje.lower()
+            es_transitorio = not es_cuota_diaria and any(
+                codigo in mensaje for codigo in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")
+            )
+            if not es_transitorio or espera == 0:
+                raise
+            print(f"  Gemini ocupado (intento {intento}), reintentando en {espera}s...")
+            time.sleep(espera)
+    return ""
+
+
+def extraer_captura_puntual(ruta_video: Path, segundo: int, ruta_salida: Path) -> bool:
     comando = [
         "ffmpeg",
         "-y",
         "-v",
         "error",
         "-ss",
-        str(inicio_seg),
+        str(segundo),
         "-i",
         str(ruta_video),
-        "-t",
-        str(duracion_rango),
+        "-frames:v",
+        "1",
         "-vf",
-        filtro,
+        "scale='min(384,iw)':-2",
         "-q:v",
         "7",
-        str(patron_salida),
+        str(ruta_salida),
     ]
-    subprocess.run(comando, check=True)
-
-    archivos_capturas = sorted(carpeta_capturas.glob("ref_*.jpg"))
-    return [
-        (inicio_seg + (indice * paso_efectivo), ruta_captura)
-        for indice, ruta_captura in enumerate(archivos_capturas)
-    ]
+    proceso = subprocess.run(comando, capture_output=True)
+    return proceso.returncode == 0 and ruta_salida.is_file()
 
 
-def refinar_corte_visual(
+def refinar_cortes_visual_en_lote(
     cliente_gemini: genai.Client,
     modelo_gemini: str,
     ruta_video: Path,
-    corte: CorteMovimiento,
+    cortes_candidatos: list[CorteMovimiento],
     duracion_video_seg: float,
     carpeta_trabajo: Path,
-    indice: int,
-) -> CorteMovimiento | None:
+) -> list[CorteMovimiento]:
+    # Agrupa 4 capturas por tramo en una sola petición para ahorrar cuota y tiempo.
     tope_seg = int(duracion_video_seg)
-    inicio_busqueda = max(0, corte.inicio_seg - 4)
-    fin_busqueda = min(tope_seg, corte.fin_seg + 4)
-    if fin_busqueda <= inicio_busqueda:
-        return None
-
-    carpeta_ref = carpeta_trabajo / f"ref_{indice:03d}"
+    carpeta_ref = carpeta_trabajo / "refinamiento"
     carpeta_ref.mkdir(parents=True, exist_ok=True)
-    capturas = extraer_capturas_rango(
-        ruta_video,
-        carpeta_ref,
-        inicio_busqueda,
-        fin_busqueda,
-        INTERVALO_REFINAMIENTO_SEG,
-    )
-    if not capturas:
-        return corte
 
     contenidos: list = [
         (
-            f"Estas capturas corresponden al tramo candidato del ejercicio '{corte.nombre_movimiento}' "
-            f"(entre {inicio_busqueda}s y {fin_busqueda}s). "
-            "Identifica exactamente el intervalo continuo donde el instructor está ejecutando "
-            "físicamente el movimiento. Excluye todos los segundos donde el instructor esté "
-            "de pie explicando, hablando a cámara, acomodándose o descansando. "
-            "Si en ninguna captura ejecuta el ejercicio, responde hay_ejecucion=false."
+            "Para cada ejercicio numerado revisa sus 4 capturas con timestamp. "
+            "Ajusta inicio_seg y fin_seg al intervalo continuo donde el instructor "
+            "está ejecutando físicamente el movimiento, excluyendo segundos donde "
+            "esté de pie explicando, hablando a cámara o descansando. "
+            "Si en todas las capturas solo habla sin ejecutar el ejercicio, devuelve hay_ejecucion=false."
         )
     ]
-    for segundo, ruta_captura in capturas:
-        contenidos.append(f"Captura en {segundo}s:")
+
+    for indice, corte in enumerate(cortes_candidatos, start=1):
+        inicio = max(0, min(corte.inicio_seg, tope_seg))
+        fin = max(inicio + 1, min(corte.fin_seg, tope_seg))
+        duracion = fin - inicio
+        instantes = sorted(
+            {
+                inicio,
+                min(tope_seg, inicio + int(duracion * 0.30)),
+                min(tope_seg, inicio + int(duracion * 0.60)),
+                min(tope_seg, inicio + int(duracion * 0.85)),
+            }
+        )
         contenidos.append(
-            types.Part.from_bytes(
-                data=ruta_captura.read_bytes(),
-                mime_type="image/jpeg",
+            f"\nEjercicio {indice}: '{corte.nombre_movimiento}' (rango candidato {inicio}s-{fin}s):"
+        )
+        for paso, segundo in enumerate(instantes):
+            ruta_img = carpeta_ref / f"ej_{indice:02d}_{paso}.jpg"
+            if extraer_captura_puntual(ruta_video, segundo, ruta_img):
+                contenidos.append(f"[{segundo}s]")
+                contenidos.append(
+                    types.Part.from_bytes(
+                        data=ruta_img.read_bytes(),
+                        mime_type="image/jpeg",
+                    )
+                )
+
+    texto_respuesta = invocar_gemini_con_reintento(
+        cliente_gemini,
+        modelo_gemini,
+        contenidos,
+        RespuestaRefinamiento,
+        temperatura=0.1,
+    )
+    if not texto_respuesta:
+        return cortes_candidatos
+
+    ventanas_por_indice = {
+        ventana.indice: ventana
+        for ventana in RespuestaRefinamiento.model_validate_json(texto_respuesta).ventanas
+    }
+
+    cortes_refinados: list[CorteMovimiento] = []
+    for indice, corte in enumerate(cortes_candidatos, start=1):
+        ventana = ventanas_por_indice.get(indice)
+        if ventana is None:
+            cortes_refinados.append(corte)
+            continue
+        if not ventana.hay_ejecucion or ventana.fin_seg <= ventana.inicio_seg:
+            continue
+        cortes_refinados.append(
+            CorteMovimiento(
+                inicio_seg=ventana.inicio_seg,
+                fin_seg=ventana.fin_seg,
+                nombre_movimiento=corte.nombre_movimiento,
+                instruccion_corta=corte.instruccion_corta,
+                duracion_sugerida=corte.duracion_sugerida,
             )
         )
-
-    salida_modelo = cliente_gemini.models.generate_content(
-        model=modelo_gemini,
-        contents=contenidos,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=VentanaEjecucion,
-            temperature=0.1,
-        ),
-    )
-    if not salida_modelo.text:
-        return corte
-
-    ventana = VentanaEjecucion.model_validate_json(salida_modelo.text)
-    if not ventana.hay_ejecucion or ventana.fin_seg <= ventana.inicio_seg:
-        return None
-
-    return CorteMovimiento(
-        inicio_seg=ventana.inicio_seg,
-        fin_seg=ventana.fin_seg,
-        nombre_movimiento=corte.nombre_movimiento,
-        instruccion_corta=corte.instruccion_corta,
-        duracion_sugerida=corte.duracion_sugerida,
-    )
+    return cortes_refinados
 
 
 def solicitar_cortes_gemini(
@@ -326,18 +364,16 @@ def solicitar_cortes_gemini(
     modelo_gemini: str,
     contenidos: list,
 ) -> list[CorteMovimiento]:
-    salida_modelo = cliente_gemini.models.generate_content(
-        model=modelo_gemini,
-        contents=contenidos,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=RespuestaCortes,
-            temperature=0.2,
-        ),
+    texto_respuesta = invocar_gemini_con_reintento(
+        cliente_gemini,
+        modelo_gemini,
+        contenidos,
+        RespuestaCortes,
+        temperatura=0.2,
     )
-    if not salida_modelo.text:
+    if not texto_respuesta:
         return []
-    return RespuestaCortes.model_validate_json(salida_modelo.text).cortes
+    return RespuestaCortes.model_validate_json(texto_respuesta).cortes
 
 
 def analizar_transcripcion_con_gemini(
@@ -444,12 +480,20 @@ def procesar_video(
 
     with tempfile.TemporaryDirectory(prefix="animalyoga_") as directorio_trabajo:
         ruta_trabajo = Path(directorio_trabajo)
+        ruta_cache_transcripcion = carpeta_video_salida / "transcripcion.json"
         segmentos_voz: list[dict] = []
 
-        if tiene_pista_audio(ruta_video):
+        if ruta_cache_transcripcion.exists() and not forzar:
+            segmentos_voz = json.loads(ruta_cache_transcripcion.read_text(encoding="utf-8"))
+        elif tiene_pista_audio(ruta_video):
             ruta_audio = ruta_trabajo / f"{ruta_video.stem}.mp3"
             extraer_audio_mp3(ruta_video, ruta_audio)
             segmentos_voz = transcribir_audio(ruta_audio, modelo_whisper)
+            carpeta_video_salida.mkdir(parents=True, exist_ok=True)
+            ruta_cache_transcripcion.write_text(
+                json.dumps(segmentos_voz, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
 
         if tiene_voz_clara(segmentos_voz, duracion_video_seg, umbral_palabras_min):
             print(f"  Modo audio: {len(segmentos_voz)} segmentos transcritos.")
@@ -462,22 +506,17 @@ def procesar_video(
             )
             if refinar_visual and cortes_candidatos:
                 print(
-                    f"  Refinando {len(cortes_candidatos)} tramos visualmente "
+                    f"  Refinando {len(cortes_candidatos)} tramos visualmente en lote "
                     "para fijar la ejecución exacta..."
                 )
-                cortes_crudos: list[CorteMovimiento] = []
-                for indice, corte in enumerate(cortes_candidatos, start=1):
-                    corte_ajustado = refinar_corte_visual(
-                        cliente_gemini=cliente_gemini,
-                        modelo_gemini=modelo_gemini,
-                        ruta_video=ruta_video,
-                        corte=corte,
-                        duracion_video_seg=duracion_video_seg,
-                        carpeta_trabajo=ruta_trabajo,
-                        indice=indice,
-                    )
-                    if corte_ajustado is not None:
-                        cortes_crudos.append(corte_ajustado)
+                cortes_crudos = refinar_cortes_visual_en_lote(
+                    cliente_gemini=cliente_gemini,
+                    modelo_gemini=modelo_gemini,
+                    ruta_video=ruta_video,
+                    cortes_candidatos=cortes_candidatos,
+                    duracion_video_seg=duracion_video_seg,
+                    carpeta_trabajo=ruta_trabajo,
+                )
             else:
                 cortes_crudos = cortes_candidatos
         else:
@@ -541,6 +580,12 @@ def leer_argumentos() -> argparse.Namespace:
         help="Desactiva la verificación visual por capturas en videos con voz.",
     )
     analizador.add_argument(
+        "--limite",
+        type=int,
+        default=0,
+        help="Cantidad máxima de videos a procesar en esta ejecución (0 = todos).",
+    )
+    analizador.add_argument(
         "--forzar",
         action="store_true",
         help="Reprocesa videos aunque ya tengan cortes.json.",
@@ -567,6 +612,9 @@ def main() -> int:
     if not videos:
         print(f"No se encontraron videos en {argumentos.entrada}")
         return 0
+
+    if argumentos.limite > 0:
+        videos = videos[: argumentos.limite]
 
     print(f"Cargando modelo faster-whisper '{argumentos.modelo_whisper}' en local...")
     modelo_whisper = WhisperModel(
