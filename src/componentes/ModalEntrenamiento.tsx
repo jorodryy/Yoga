@@ -1,0 +1,162 @@
+import { useEffect, useState } from "react";
+import { Film, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
+import type { Movimiento } from "../tipos";
+import { extraerSegundosSugeridos, formatearSegundos } from "../utilidades/tiempo";
+
+interface PropiedadesEntrenamiento {
+  secuencia: Movimiento[];
+  alCerrar: () => void;
+}
+
+const RADIO_CIRCULO = 58;
+const CIRCUNFERENCIA = 2 * Math.PI * RADIO_CIRCULO;
+
+export function ModalEntrenamiento({ secuencia, alCerrar }: PropiedadesEntrenamiento) {
+  const [indiceActual, setIndiceActual] = useState(0);
+  const [activo, setActivo] = useState(true);
+
+  const movimientoActual = secuencia[indiceActual];
+  const duracionTotal = extraerSegundosSugeridos(movimientoActual.duracion_sugerida);
+  const [segundosRestantes, setSegundosRestantes] = useState(duracionTotal);
+
+  useEffect(() => {
+    setSegundosRestantes(extraerSegundosSugeridos(secuencia[indiceActual].duracion_sugerida));
+  }, [indiceActual, secuencia]);
+
+  useEffect(() => {
+    if (!activo) {
+      return;
+    }
+    const temporizador = window.setInterval(() => {
+      setSegundosRestantes((previo) => {
+        if (previo > 1) {
+          return previo - 1;
+        }
+        if (indiceActual < secuencia.length - 1) {
+          setIndiceActual((siguiente) => siguiente + 1);
+          return extraerSegundosSugeridos(secuencia[indiceActual + 1].duracion_sugerida);
+        }
+        setActivo(false);
+        return 0;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(temporizador);
+  }, [activo, indiceActual, secuencia]);
+
+  const progreso = duracionTotal > 0 ? segundosRestantes / duracionTotal : 0;
+  const desplazamiento = CIRCUNFERENCIA * (1 - progreso);
+
+  function irAnterior(): void {
+    setIndiceActual((actual) => Math.max(0, actual - 1));
+  }
+
+  function irSiguiente(): void {
+    setIndiceActual((actual) => Math.min(secuencia.length - 1, actual + 1));
+  }
+
+  function reiniciarMovimiento(): void {
+    setSegundosRestantes(duracionTotal);
+    setActivo(true);
+  }
+
+  return (
+    <div className="fondo-modal" onClick={alCerrar}>
+      <div className="modal" onClick={(evento) => evento.stopPropagation()}>
+        <div className="encabezado-modal">
+          <div>
+            <h2>
+              Ejercicio {indiceActual + 1} de {secuencia.length}
+            </h2>
+            <p className="subtitulo-modal">{movimientoActual.clase_nombre}</p>
+          </div>
+          <button type="button" className="boton boton-icono" onClick={alCerrar} aria-label="Cerrar">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="panel-entrenamiento">
+          <div className="visor-media" style={{ width: "100%", borderRadius: "14px", cursor: "default" }}>
+            {movimientoActual.url_mp4 ? (
+              <video src={movimientoActual.url_mp4} autoPlay loop muted playsInline />
+            ) : movimientoActual.url_gif ? (
+              <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />
+            ) : (
+              <div className="placeholder-media">
+                <Film size={30} />
+                <strong>{movimientoActual.nombre_movimiento}</strong>
+                <span>{movimientoActual.instruccion_corta}</span>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3 style={{ fontSize: "22px", marginBottom: "4px" }}>
+              {movimientoActual.nombre_movimiento}
+            </h3>
+            <p style={{ color: "#cbd5e1", fontSize: "15px" }}>
+              {movimientoActual.instruccion_corta} ·{" "}
+              <strong style={{ color: "#facc15" }}>{movimientoActual.duracion_sugerida}</strong>
+            </p>
+          </div>
+
+          <div className="reloj-circular">
+            <svg width="140" height="140" viewBox="0 0 140 140">
+              <circle
+                cx="70"
+                cy="70"
+                r={RADIO_CIRCULO}
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.16)"
+                strokeWidth="8"
+              />
+              <circle
+                cx="70"
+                cy="70"
+                r={RADIO_CIRCULO}
+                fill="none"
+                stroke="#facc15"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={CIRCUNFERENCIA}
+                strokeDashoffset={desplazamiento}
+                transform="rotate(-90 70 70)"
+              />
+            </svg>
+            <span className="reloj-texto">{formatearSegundos(segundosRestantes)}</span>
+          </div>
+
+          <div className="controles-entrenamiento">
+            <button
+              type="button"
+              className="boton"
+              onClick={irAnterior}
+              disabled={indiceActual === 0}
+            >
+              <SkipBack size={16} />
+            </button>
+            <button
+              type="button"
+              className="boton boton-primario"
+              onClick={() => setActivo((estado) => !estado)}
+            >
+              {activo ? <Pause size={16} /> : <Play size={16} />}
+              {activo ? "Pausar" : "Continuar"}
+            </button>
+            <button type="button" className="boton" onClick={reiniciarMovimiento}>
+              <RotateCcw size={16} />
+            </button>
+            <button
+              type="button"
+              className="boton"
+              onClick={irSiguiente}
+              disabled={indiceActual === secuencia.length - 1}
+            >
+              <SkipForward size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,109 @@
+import argparse
+import json
+import re
+import shutil
+import unicodedata
+from pathlib import Path
+
+CARPETA_CORTES_DEFECTO = Path("/Volumes/Mi T5/YogaJR/salida")
+CARPETA_CLIPS_DEFECTO = Path("/Volumes/Mi T5/YogaJR/clips")
+CARPETA_PUBLIC_DATOS_DEFECTO = Path("/Volumes/Mi T5/YogaJR/public/datos")
+
+
+def generar_slug(texto: str, largo_max: int = 40) -> str:
+    normalizado = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+    limpio = re.sub(r"[^a-zA-Z0-9]+", "_", normalizado).strip("_").lower()
+    return (limpio or "movimiento")[:largo_max]
+
+
+def formatear_titulo_clase(identificador: str) -> str:
+    return identificador.replace("_", " ").strip()
+
+
+def copiar_si_existe(origen: Path, destino: Path) -> str | None:
+    if not origen.is_file():
+        return None
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(origen, destino)
+    return f"/datos/clips/{destino.parent.name}/{destino.name}"
+
+
+def construir_catalogo(
+    carpeta_cortes: Path,
+    carpeta_clips: Path,
+    carpeta_public_datos: Path,
+) -> dict:
+    archivos_cortes = sorted(carpeta_cortes.glob("*/cortes.json"))
+    clases: list[dict] = []
+
+    for ruta_cortes in archivos_cortes:
+        id_clase = ruta_cortes.parent.name
+        ejercicios = json.loads(ruta_cortes.read_text(encoding="utf-8"))
+        if not isinstance(ejercicios, list):
+            continue
+
+        movimientos: list[dict] = []
+        for indice, corte in enumerate(ejercicios, start=1):
+            nombre = str(corte.get("nombre_movimiento", "Movimiento")).strip()
+            nombre_base = f"{indice:02d}_{generar_slug(nombre)}"
+
+            ruta_mp4_origen = carpeta_clips / id_clase / f"{nombre_base}.mp4"
+            ruta_gif_origen = carpeta_clips / id_clase / f"{nombre_base}.gif"
+            ruta_mp4_destino = carpeta_public_datos / "clips" / id_clase / f"{nombre_base}.mp4"
+            ruta_gif_destino = carpeta_public_datos / "clips" / id_clase / f"{nombre_base}.gif"
+
+            url_mp4 = copiar_si_existe(ruta_mp4_origen, ruta_mp4_destino)
+            url_gif = copiar_si_existe(ruta_gif_origen, ruta_gif_destino)
+
+            movimientos.append(
+                {
+                    "id": f"{id_clase}-{indice:02d}",
+                    "clase_id": id_clase,
+                    "clase_nombre": formatear_titulo_clase(id_clase),
+                    "indice": indice,
+                    "inicio_seg": int(corte.get("inicio_seg", 0)),
+                    "fin_seg": int(corte.get("fin_seg", 0)),
+                    "nombre_movimiento": nombre,
+                    "instruccion_corta": str(corte.get("instruccion_corta", "")).strip(),
+                    "duracion_sugerida": str(corte.get("duracion_sugerida", "30 seg")).strip(),
+                    "url_mp4": url_mp4,
+                    "url_gif": url_gif,
+                }
+            )
+
+        clases.append(
+            {
+                "id": id_clase,
+                "nombre": formatear_titulo_clase(id_clase),
+                "movimientos": movimientos,
+            }
+        )
+
+    return {
+        "es_muestra": False,
+        "clases": clases,
+    }
+
+
+def main() -> int:
+    analizador = argparse.ArgumentParser(
+        description="Sincroniza cortes.json y clips generados hacia public/datos para la app web."
+    )
+    analizador.add_argument("--cortes", type=Path, default=CARPETA_CORTES_DEFECTO)
+    analizador.add_argument("--clips", type=Path, default=CARPETA_CLIPS_DEFECTO)
+    analizador.add_argument("--destino", type=Path, default=CARPETA_PUBLIC_DATOS_DEFECTO)
+    argumentos = analizador.parse_args()
+
+    catalogo = construir_catalogo(argumentos.cortes, argumentos.clips, argumentos.destino)
+    argumentos.destino.mkdir(parents=True, exist_ok=True)
+    ruta_catalogo = argumentos.destino / "catalogo.json"
+    ruta_catalogo.write_text(
+        json.dumps(catalogo, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print(f"Catálogo actualizado en {ruta_catalogo} ({len(catalogo['clases'])} clases).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

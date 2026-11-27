@@ -1,0 +1,153 @@
+{
+  "es_muestra": true,
+  "clases": [
+    {
+      "id": "AnimalYoga_1_Tr01",
+      "nombre": "AnimalYoga 1 — Tr01 · Base Beast y Movilidad",
+      "movimientos": [
+        {
+          "id": "AnimalYoga_1_Tr01-01",
+          "clase_id": "AnimalYoga_1_Tr01",
+          "clase_nombre": "AnimalYoga 1 — Tr01 · Base Beast y Movilidad",
+          "indice": 1,
+          "inicio_seg": 42,
+          "fin_seg": 78,
+          "nombre_movimiento": "Activación en Beast",
+          "instruccion_corta": "Rodillas bajas, abdomen firme",
+          "duracion_sugerida": "30 seg",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_1_Tr01-02",
+          "clase_id": "AnimalYoga_1_Tr01",
+          "clase_nombre": "AnimalYoga 1 — Tr01 · Base Beast y Movilidad",
+          "indice": 2,
+          "inicio_seg": 96,
+          "fin_seg": 134,
+          "nombre_movimiento": "Loaded Beast a Wave Unload",
+          "instruccion_corta": "Empuja caderas atrás, ondula columna",
+          "duracion_sugerida": "5 reps",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_1_Tr01-03",
+          "clase_id": "AnimalYoga_1_Tr01",
+          "clase_nombre": "AnimalYoga 1 — Tr01 · Base Beast y Movilidad",
+          "indice": 3,
+          "inicio_seg": 160,
+          "fin_seg": 198,
+          "nombre_movimiento": "Beast Reach Alterno",
+          "instruccion_corta": "Pie junto a mano, pecho abierto",
+          "duracion_sugerida": "6 reps",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_1_Tr01-04",
+          "clase_id": "AnimalYoga_1_Tr01",
+          "clase_nombre": "AnimalYoga 1 — Tr01 · Base Beast y Movilidad",
+          "indice": 4,
+          "inicio_seg": 230,
+          "fin_seg": 268,
+          "nombre_movimiento": "Perro Boca Abajo Dinámico",
+          "instruccion_corta": "Talones al suelo, espalda larga",
+          "duracion_sugerida": "30 seg",
+          "url_mp4": null,
+          "url_gif": null
+        }
+      ]
+    },
+    {
+      "id": "AnimalYoga_1_Tr02",
+      "nombre": "AnimalYoga 1 — Tr02 · Transiciones Crab y Ape",
+      "movimientos": [
+        {
+          "id": "AnimalYoga_1_Tr02-01",
+          "clase_id": "AnimalYoga_1_Tr02",
+          "clase_nombre": "AnimalYoga 1 — Tr02 · Transiciones Crab y Ape",
+          "indice": 1,
+          "inicio_seg": 35,
+          "fin_seg": 72,
+          "nombre_movimiento": "Activación en Crab",
+          "instruccion_corta": "Pecho arriba, hombros lejos de orejas",
+          "duracion_sugerida": "30 seg",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_1_Tr02-02",
+          "clase_id": "AnimalYoga_1_Tr02",
+          "clase_nombre": "AnimalYoga 1 — Tr02 · Transiciones Crab y Ape",
+          "indice": 2,
+          "inicio_seg": 108,
+          "fin_seg": 146,
+          "nombre_movimiento": "Crab Reach",
+          "instruccion_corta": "Eleva cadera, mira mano base",
+          "duracion_sugerida": "4 reps",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_1_Tr02-03",
+          "clase_id": "AnimalYoga_1_Tr02",
+          "clase_nombre": "AnimalYoga 1 — Tr02 · Transiciones Crab y Ape",
+          "indice": 3,
+          "inicio_seg": 182,
+          "fin_seg": 220,
+          "nombre_movimiento": "Ape Reach Profundo",
+          "instruccion_corta": "Talones apoyados, abre pecho al inhalar",
+          "duracion_sugerida": "6 reps",
+          "url_mp4": null,
+          "url_gif": null
+        }
+      ]
+    },
+    {
+      "id": "AnimalYoga_2_Tr01",
+      "nombre": "AnimalYoga 2 — Tr01 · Underswitch y Escorpión",
+      "movimientos": [
+        {
+          "id": "AnimalYoga_2_Tr01-01",
+          "clase_id": "AnimalYoga_2_Tr01",
+          "clase_nombre": "AnimalYoga 2 — Tr01 · Underswitch y Escorpión",
+          "indice": 1,
+          "inicio_seg": 48,
+          "fin_seg": 88,
+          "nombre_movimiento": "Underswitch Beast a Crab",
+          "instruccion_corta": "Gira cadera compacto, controla aterrizaje",
+          "duracion_sugerida": "6 reps",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_2_Tr01-02",
+          "clase_id": "AnimalYoga_2_Tr01",
+          "clase_nombre": "AnimalYoga 2 — Tr01 · Underswitch y Escorpión",
+          "indice": 2,
+          "inicio_seg": 115,
+          "fin_seg": 158,
+          "nombre_movimiento": "Scorpion Reach",
+          "instruccion_corta": "Rodilla al codo, abre cadera arriba",
+          "duracion_sugerida": "4 reps",
+          "url_mp4": null,
+          "url_gif": null
+        },
+        {
+          "id": "AnimalYoga_2_Tr01-03",
+          "clase_id": "AnimalYoga_2_Tr01",
+          "clase_nombre": "AnimalYoga 2 — Tr01 · Underswitch y Escorpión",
+          "indice": 3,
+          "inicio_seg": 195,
+          "fin_seg": 236,
+          "nombre_movimiento": "Side Kickthrough",
+          "instruccion_corta": "Codo atrás, pierna extendida firme",
+          "duracion_sugerida": "6 reps",
+          "url_mp4": null,
+          "url_gif": null
+        }
+      ]
+    }
+  ]
+}
