@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FolderUp, Heart, Play, Search, Trash2 } from "lucide-react";
-import type { CatalogoClases, ClaseYoga, FormatoVista, Movimiento } from "./tipos";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Clock,
+  FolderUp,
+  Heart,
+  Layers,
+  Play,
+  Search,
+  Trash2,
+} from "lucide-react";
+import type { CatalogoClases, ClaseYoga, Movimiento } from "./tipos";
 import { importarArchivosLocales } from "./utilidades/tiempo";
+import { construirResumenClase } from "./utilidades/resumenClase";
 import { TarjetaMovimiento } from "./componentes/TarjetaMovimiento";
 import { ModalDetalle } from "./componentes/ModalDetalle";
 import { ModalEntrenamiento } from "./componentes/ModalEntrenamiento";
@@ -23,11 +34,9 @@ function cargarFavoritosGuardados(): string[] {
 
 export function App() {
   const [clases, setClases] = useState<ClaseYoga[]>([]);
-  const [esMuestra, setEsMuestra] = useState(true);
-  const [claseActiva, setClaseActiva] = useState<string>("todas");
+  const [claseSeleccionadaId, setClaseSeleccionadaId] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [soloFavoritos, setSoloFavoritos] = useState(false);
-  const [formatoVista, setFormatoVista] = useState<FormatoVista>("mp4");
   const [favoritos, setFavoritos] = useState<string[]>(cargarFavoritosGuardados);
   const [idsRutina, setIdsRutina] = useState<string[]>([]);
   const [movimientoDetalle, setMovimientoDetalle] = useState<Movimiento | null>(null);
@@ -44,7 +53,6 @@ export function App() {
       }
       const catalogo: CatalogoClases = await respuesta.json();
       setClases(catalogo.clases);
-      setEsMuestra(Boolean(catalogo.es_muestra));
     }
     cargarCatalogoInicial();
   }, []);
@@ -53,17 +61,27 @@ export function App() {
     window.localStorage.setItem(CLAVE_FAVORITOS, JSON.stringify(favoritos));
   }, [favoritos]);
 
+  const resumenesClases = useMemo(
+    () => clases.map((clase, indice) => ({ clase, resumen: construirResumenClase(clase, indice) })),
+    [clases]
+  );
+
+  const claseActual = useMemo(
+    () => resumenesClases.find((entrada) => entrada.clase.id === claseSeleccionadaId) ?? null,
+    [resumenesClases, claseSeleccionadaId]
+  );
+
   const todosLosMovimientos = useMemo(
     () => clases.flatMap((clase) => clase.movimientos),
     [clases]
   );
 
-  const movimientosFiltrados = useMemo(() => {
+  const movimientosClaseFiltrados = useMemo(() => {
+    if (!claseActual) {
+      return [];
+    }
     const termino = busqueda.trim().toLowerCase();
-    return todosLosMovimientos.filter((movimiento) => {
-      if (claseActiva !== "todas" && movimiento.clase_id !== claseActiva) {
-        return false;
-      }
+    return claseActual.clase.movimientos.filter((movimiento) => {
       if (soloFavoritos && !favoritos.includes(movimiento.id)) {
         return false;
       }
@@ -72,11 +90,10 @@ export function App() {
       }
       return (
         movimiento.nombre_movimiento.toLowerCase().includes(termino) ||
-        movimiento.instruccion_corta.toLowerCase().includes(termino) ||
-        movimiento.clase_nombre.toLowerCase().includes(termino)
+        movimiento.instruccion_corta.toLowerCase().includes(termino)
       );
     });
-  }, [todosLosMovimientos, claseActiva, soloFavoritos, favoritos, busqueda]);
+  }, [claseActual, soloFavoritos, favoritos, busqueda]);
 
   const movimientosRutina = useMemo(() => {
     const mapa = new Map(todosLosMovimientos.map((movimiento) => [movimiento.id, movimiento]));
@@ -101,6 +118,19 @@ export function App() {
     );
   }
 
+  function abrirClase(idClase: string): void {
+    setClaseSeleccionadaId(idClase);
+    setBusqueda("");
+    setSoloFavoritos(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function volverAClases(): void {
+    setClaseSeleccionadaId(null);
+    setBusqueda("");
+    setSoloFavoritos(false);
+  }
+
   async function manejarCargaLocal(evento: React.ChangeEvent<HTMLInputElement>): Promise<void> {
     const archivos = evento.target.files;
     if (!archivos || archivos.length === 0) {
@@ -114,24 +144,14 @@ export function App() {
         return;
       }
       setClases(clasesImportadas);
-      setEsMuestra(false);
-      setClaseActiva("todas");
+      setClaseSeleccionadaId(null);
       setIdsRutina([]);
-      setMensajeEstado(
-        `Cargadas ${clasesImportadas.length} clase(s) locales desde tu equipo.`
-      );
+      setMensajeEstado(`Cargadas ${clasesImportadas.length} clase(s) locales desde tu equipo.`);
     } catch {
       setMensajeEstado("No se pudieron leer los archivos JSON seleccionados.");
     } finally {
       evento.target.value = "";
     }
-  }
-
-  function iniciarEntrenamientoVista(): void {
-    if (movimientosFiltrados.length === 0) {
-      return;
-    }
-    setSecuenciaEntrenamiento(movimientosFiltrados);
   }
 
   return (
@@ -141,8 +161,8 @@ export function App() {
           <span className="insignia-marca">Animal Flow · Yoga</span>
           <h1>AnimalYoga</h1>
           <p>
-            Biblioteca interactiva de movimientos recortados desde tus clases con bucles MP4/GIF,
-            claves técnicas y temporizador guiado.
+            Elige una clase para revisar su guía paso a paso. Los videos se cargan solo cuando los
+            abres para que todo funcione al instante.
           </p>
         </div>
 
@@ -161,116 +181,144 @@ export function App() {
             onClick={() => selectorArchivosRef.current?.click()}
           >
             <FolderUp size={16} />
-            Cargar cortes.json y clips
-          </button>
-          <button
-            type="button"
-            className="boton boton-primario"
-            onClick={iniciarEntrenamientoVista}
-            disabled={movimientosFiltrados.length === 0}
-          >
-            <Play size={16} />
-            Practicar vista ({movimientosFiltrados.length})
+            Cargar cortes locales
           </button>
         </div>
       </header>
 
-      {(esMuestra || mensajeEstado) && (
+      {mensajeEstado && (
         <section className="aviso-muestra">
-          <div>
-            {mensajeEstado ? (
-              <strong>{mensajeEstado}</strong>
-            ) : (
-              <>
-                <strong>Catálogo de muestra activo.</strong> Genera tus cortes con{" "}
-                <code>procesar_videos.py</code>, recorta los clips con{" "}
-                <code>cortar_clips.py</code> y sincroniza con <code>publicar_catalogo.py</code>, o
-                cárgalos directamente desde tu equipo con el botón superior.
-              </>
-            )}
-          </div>
+          <strong>{mensajeEstado}</strong>
         </section>
       )}
 
-      <section className="panel-controles">
-        <div className="buscador-wrap">
-          <Search size={16} className="buscador-icono" />
-          <input
-            type="search"
-            className="buscador"
-            placeholder="Buscar movimiento, técnica o clase..."
-            value={busqueda}
-            onChange={(evento) => setBusqueda(evento.target.value)}
-          />
-        </div>
+      {!claseActual ? (
+        <section>
+          <div className="cabecera-seccion">
+            <h2>Clases disponibles ({resumenesClases.length})</h2>
+            <span>Selecciona una clase para ver la rutina y sus movimientos</span>
+          </div>
 
-        <div className="grupo-filtros">
-          <button
-            type="button"
-            className={`boton${soloFavoritos ? " activo-favorito" : ""}`}
-            onClick={() => setSoloFavoritos((estado) => !estado)}
-          >
-            <Heart size={15} fill={soloFavoritos ? "currentColor" : "none"} />
-            Favoritos ({favoritos.length})
-          </button>
+          <div className="rejilla-clases">
+            {resumenesClases.map(({ clase, resumen }) => (
+              <article
+                key={clase.id}
+                className="tarjeta-clase"
+                onClick={() => abrirClase(clase.id)}
+              >
+                <div className="cabecera-tarjeta-clase">
+                  <span className="numero-clase">{resumen.tituloCorto}</span>
+                  <span className="subtitulo-clase">{resumen.subtituloTecnico}</span>
+                </div>
 
-          <div className="selector-formato">
-            <button
-              type="button"
-              className={formatoVista === "mp4" ? "activo" : ""}
-              onClick={() => setFormatoVista("mp4")}
-            >
-              MP4
+                <h3 className="enfoque-clase">{resumen.enfoquePrincipal}</h3>
+                <p className="descripcion-clase-corta">{resumen.descripcion}</p>
+
+                <div className="lista-ejemplos-clase">
+                  {resumen.ejemplosDestacados.map((ejemplo, idx) => (
+                    <span key={idx} className="etiqueta-ejemplo">
+                      {ejemplo}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="pie-tarjeta-clase">
+                  <div className="metricas-clase">
+                    <span>
+                      <Layers size={14} /> {clase.movimientos.length} ejercicios
+                    </span>
+                    <span>
+                      <Clock size={14} /> ~{resumen.minutosEstimados} min
+                    </span>
+                  </div>
+                  <span className="enlace-abrir-clase">
+                    Entrar <ArrowRight size={15} />
+                  </span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section>
+          <div className="barra-navegacion-clase">
+            <button type="button" className="boton" onClick={volverAClases}>
+              <ArrowLeft size={16} />
+              Volver a las clases
             </button>
             <button
               type="button"
-              className={formatoVista === "gif" ? "activo" : ""}
-              onClick={() => setFormatoVista("gif")}
+              className="boton boton-primario"
+              onClick={() => setSecuenciaEntrenamiento(claseActual.clase.movimientos)}
             >
-              GIF
+              <Play size={16} />
+              Practicar {claseActual.resumen.tituloCorto} ({claseActual.clase.movimientos.length})
             </button>
           </div>
-        </div>
-      </section>
 
-      <nav className="chips-clases" aria-label="Filtro por clase">
-        <button
-          type="button"
-          className={`chip${claseActiva === "todas" ? " activo" : ""}`}
-          onClick={() => setClaseActiva("todas")}
-        >
-          Todas las clases ({todosLosMovimientos.length})
-        </button>
-        {clases.map((clase) => (
-          <button
-            key={clase.id}
-            type="button"
-            className={`chip${claseActiva === clase.id ? " activo" : ""}`}
-            onClick={() => setClaseActiva(clase.id)}
-          >
-            {clase.nombre} ({clase.movimientos.length})
-          </button>
-        ))}
-      </nav>
+          <section className="resumen-clase-hero">
+            <div className="resumen-clase-etiquetas">
+              <span className="numero-clase">{claseActual.resumen.tituloCorto}</span>
+              <span className="subtitulo-clase">{claseActual.resumen.subtituloTecnico}</span>
+              <span className="metrica-hero">
+                <Layers size={14} /> {claseActual.clase.movimientos.length} movimientos
+              </span>
+              <span className="metrica-hero">
+                <Clock size={14} /> ~{claseActual.resumen.minutosEstimados} min
+              </span>
+            </div>
+            <h2>{claseActual.resumen.enfoquePrincipal}</h2>
+            <p>{claseActual.resumen.descripcion}</p>
+            <div className="guia-pasos-clase">
+              <span>1. Revisa el orden de los movimientos con sus avatares y claves técnicas.</span>
+              <span>2. Pulsa "Ver video" en cualquier ejercicio si quieres cargar el clip MP4.</span>
+              <span>3. Usa "Practicar" para seguir el temporizador guiado de toda la clase.</span>
+            </div>
+          </section>
 
-      {movimientosFiltrados.length === 0 ? (
-        <div className="estado-vacio">
-          No hay movimientos que coincidan con el filtro actual.
-        </div>
-      ) : (
-        <section className="rejilla-movimientos">
-          {movimientosFiltrados.map((movimiento) => (
-            <TarjetaMovimiento
-              key={movimiento.id}
-              movimiento={movimiento}
-              formato={formatoVista}
-              esFavorito={favoritos.includes(movimiento.id)}
-              estaEnRutina={idsRutina.includes(movimiento.id)}
-              alAlternarFavorito={alternarFavorito}
-              alAlternarRutina={alternarEnRutina}
-              alInspeccionar={setMovimientoDetalle}
-            />
-          ))}
+          <section className="panel-controles">
+            <div className="buscador-wrap">
+              <Search size={16} className="buscador-icono" />
+              <input
+                type="search"
+                className="buscador"
+                placeholder={`Buscar ejercicio en ${claseActual.resumen.tituloCorto}...`}
+                value={busqueda}
+                onChange={(evento) => setBusqueda(evento.target.value)}
+              />
+            </div>
+
+            <div className="grupo-filtros">
+              <button
+                type="button"
+                className={`boton${soloFavoritos ? " activo-favorito" : ""}`}
+                onClick={() => setSoloFavoritos((estado) => !estado)}
+              >
+                <Heart size={15} fill={soloFavoritos ? "currentColor" : "none"} />
+                Solo favoritos
+              </button>
+            </div>
+          </section>
+
+          {movimientosClaseFiltrados.length === 0 ? (
+            <div className="estado-vacio">
+              No hay ejercicios que coincidan con el filtro en esta clase.
+            </div>
+          ) : (
+            <section className="rejilla-movimientos">
+              {movimientosClaseFiltrados.map((movimiento) => (
+                <TarjetaMovimiento
+                  key={movimiento.id}
+                  movimiento={movimiento}
+                  esFavorito={favoritos.includes(movimiento.id)}
+                  estaEnRutina={idsRutina.includes(movimiento.id)}
+                  alAlternarFavorito={alternarFavorito}
+                  alAlternarRutina={alternarEnRutina}
+                  alInspeccionar={setMovimientoDetalle}
+                />
+              ))}
+            </section>
+          )}
         </section>
       )}
 

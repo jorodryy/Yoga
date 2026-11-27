@@ -1,10 +1,11 @@
-import { Check, Film, Heart, Maximize2, Plus } from "lucide-react";
-import type { FormatoVista, Movimiento } from "../tipos";
+import { useState } from "react";
+import { Check, EyeOff, Heart, Maximize2, Play, Plus } from "lucide-react";
+import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
+import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
   movimiento: Movimiento;
-  formato: FormatoVista;
   esFavorito: boolean;
   estaEnRutina: boolean;
   alAlternarFavorito: (idMovimiento: string) => void;
@@ -14,34 +15,63 @@ interface PropiedadesTarjeta {
 
 export function TarjetaMovimiento({
   movimiento,
-  formato,
   esFavorito,
   estaEnRutina,
   alAlternarFavorito,
   alAlternarRutina,
   alInspeccionar,
 }: PropiedadesTarjeta) {
-  const mostrarVideo = formato === "mp4" && movimiento.url_mp4;
-  const mostrarGif =
-    (formato === "gif" && movimiento.url_gif) || (!movimiento.url_mp4 && movimiento.url_gif);
+  const [mostrarVideo, setMostrarVideo] = useState(false);
+  const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
+
+  function alternarReproduccion(): void {
+    if (!tieneClip) {
+      alInspeccionar(movimiento);
+      return;
+    }
+    setMostrarVideo((actual) => !actual);
+  }
 
   return (
     <article className={`tarjeta${estaEnRutina ? " en-rutina" : ""}`}>
-      <div className="visor-media" onClick={() => alInspeccionar(movimiento)}>
-        {mostrarVideo ? (
-          <video src={movimiento.url_mp4 ?? undefined} autoPlay loop muted playsInline />
-        ) : mostrarGif ? (
-          <img src={movimiento.url_gif ?? undefined} alt={movimiento.nombre_movimiento} loading="lazy" />
+      <div className="visor-media" onClick={alternarReproduccion}>
+        {mostrarVideo && movimiento.url_mp4 ? (
+          <video
+            src={movimiento.url_mp4}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+          />
+        ) : mostrarVideo && movimiento.url_gif ? (
+          <img src={movimiento.url_gif} alt={movimiento.nombre_movimiento} />
         ) : (
-          <div className="placeholder-media">
-            <Film size={26} />
-            <strong>Clip pendiente de sincronizar</strong>
-            <span>Ejecuta cortar_clips.py y publicar_catalogo.py o carga tu carpeta local</span>
-          </div>
+          <AvatarMovimiento
+            nombre={movimiento.nombre_movimiento}
+            instruccion={movimiento.instruccion_corta}
+          />
         )}
+
         <span className="etiqueta-indice">#{String(movimiento.indice).padStart(2, "0")}</span>
-        <span className="contador-esquina">{formatearSegundos(Math.min(10, duracionTramo || 10))}</span>
+        <span className="contador-esquina">
+          {formatearSegundos(Math.min(10, duracionTramo || 10))}
+        </span>
+
+        {tieneClip && (
+          <button
+            type="button"
+            className="boton-ver-video"
+            onClick={(evento) => {
+              evento.stopPropagation();
+              alternarReproduccion();
+            }}
+          >
+            {mostrarVideo ? <EyeOff size={13} /> : <Play size={13} />}
+            {mostrarVideo ? "Ver avatar" : "Ver video"}
+          </button>
+        )}
       </div>
 
       <div className="barra-inferior-tarjeta">
