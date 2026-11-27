@@ -39,7 +39,12 @@ def construir_catalogo(
     carpeta_cortes: Path,
     carpeta_clips: Path,
     carpeta_public_datos: Path,
+    incluir_gif: bool,
 ) -> dict:
+    carpeta_clips_destino = carpeta_public_datos / "clips"
+    if carpeta_clips_destino.exists():
+        shutil.rmtree(carpeta_clips_destino)
+
     archivos_cortes = sorted(carpeta_cortes.glob("*/cortes.json"))
     clases: list[dict] = []
 
@@ -54,12 +59,16 @@ def construir_catalogo(
         for indice, corte in enumerate(ejercicios, start=1):
             nombre = str(corte.get("nombre_movimiento", "Movimiento")).strip()
             ruta_mp4_origen = buscar_clip_por_indice(carpeta_clips_clase, indice, "mp4")
-            ruta_gif_origen = buscar_clip_por_indice(carpeta_clips_clase, indice, "gif")
+            ruta_gif_origen = (
+                buscar_clip_por_indice(carpeta_clips_clase, indice, "gif")
+                if incluir_gif
+                else None
+            )
 
             url_mp4 = (
                 copiar_si_existe(
                     ruta_mp4_origen,
-                    carpeta_public_datos / "clips" / id_clase / ruta_mp4_origen.name,
+                    carpeta_clips_destino / id_clase / ruta_mp4_origen.name,
                 )
                 if ruta_mp4_origen
                 else None
@@ -67,7 +76,7 @@ def construir_catalogo(
             url_gif = (
                 copiar_si_existe(
                     ruta_gif_origen,
-                    carpeta_public_datos / "clips" / id_clase / ruta_gif_origen.name,
+                    carpeta_clips_destino / id_clase / ruta_gif_origen.name,
                 )
                 if ruta_gif_origen
                 else None
@@ -110,9 +119,19 @@ def main() -> int:
     analizador.add_argument("--cortes", type=Path, default=CARPETA_CORTES_DEFECTO)
     analizador.add_argument("--clips", type=Path, default=CARPETA_CLIPS_DEFECTO)
     analizador.add_argument("--destino", type=Path, default=CARPETA_PUBLIC_DATOS_DEFECTO)
+    analizador.add_argument(
+        "--con-gif",
+        action="store_true",
+        help="Incluye también los archivos .gif en public/datos/clips.",
+    )
     argumentos = analizador.parse_args()
 
-    catalogo = construir_catalogo(argumentos.cortes, argumentos.clips, argumentos.destino)
+    catalogo = construir_catalogo(
+        argumentos.cortes,
+        argumentos.clips,
+        argumentos.destino,
+        incluir_gif=argumentos.con_gif,
+    )
     argumentos.destino.mkdir(parents=True, exist_ok=True)
     ruta_catalogo = argumentos.destino / "catalogo.json"
     ruta_catalogo.write_text(
