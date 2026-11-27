@@ -842,3 +842,127 @@ select {
     padding: 16px;
   }
 }
+
+.fondo-modal.modo-inmersivo {
+  padding: 0;
+  background: #000;
+  backdrop-filter: none;
+  z-index: 100;
+}
+
+.entrenamiento-inmersivo {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-inmersivo-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-inmersivo-wrap video,
+.video-inmersivo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hud-inmersivo-superior {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: max(12px, env(safe-area-inset-top)) 14px 16px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  z-index: 10;
+}
+
+.hud-info-ejercicio {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 60%;
+}
+
+.hud-badge {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: var(--acento);
+  font-weight: 600;
+}
+
+.hud-info-ejercicio strong {
+  font-size: 15px;
+  color: #f8fafc;
+  line-height: 1.2;
+}
+
+.hud-info-ejercicio span:last-child {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.hud-derecha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-reloj {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(11, 17, 32, 0.88);
+  border: 1px solid var(--borde-activo);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--acento);
+}
+
+.hud-inmersivo-inferior {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 14px max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.84), rgba(0, 0, 0, 0));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 10;
+}
+
+.barra-progreso-inmersiva {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.barra-progreso-relleno {
+  height: 100%;
+  background: var(--acento);
+  transition: width 0.35s linear;
+}
+
+.controles-inmersivos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}

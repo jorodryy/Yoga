@@ -41,6 +41,7 @@ export function App() {
   const [idsRutina, setIdsRutina] = useState<string[]>([]);
   const [movimientoDetalle, setMovimientoDetalle] = useState<Movimiento | null>(null);
   const [secuenciaEntrenamiento, setSecuenciaEntrenamiento] = useState<Movimiento[] | null>(null);
+  const [claseEntrenamientoIndice, setClaseEntrenamientoIndice] = useState<number | null>(null);
   const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
 
   const selectorArchivosRef = useRef<HTMLInputElement | null>(null);
@@ -130,6 +131,29 @@ export function App() {
     setBusqueda("");
     setSoloFavoritos(false);
   }
+
+  function iniciarEntrenamientoClase(indiceClase: number): void {
+    const entrada = resumenesClases[indiceClase];
+    if (!entrada || entrada.clase.movimientos.length === 0) {
+      return;
+    }
+    setClaseSeleccionadaId(entrada.clase.id);
+    setClaseEntrenamientoIndice(indiceClase);
+    setSecuenciaEntrenamiento(entrada.clase.movimientos);
+  }
+
+  function iniciarEntrenamientoRutina(): void {
+    if (movimientosRutina.length === 0) {
+      return;
+    }
+    setClaseEntrenamientoIndice(null);
+    setSecuenciaEntrenamiento(movimientosRutina);
+  }
+
+  const siguienteClaseIndice =
+    claseEntrenamientoIndice !== null && claseEntrenamientoIndice + 1 < resumenesClases.length
+      ? claseEntrenamientoIndice + 1
+      : null;
 
   async function manejarCargaLocal(evento: React.ChangeEvent<HTMLInputElement>): Promise<void> {
     const archivos = evento.target.files;
@@ -249,7 +273,9 @@ export function App() {
             <button
               type="button"
               className="boton boton-primario"
-              onClick={() => setSecuenciaEntrenamiento(claseActual.clase.movimientos)}
+              onClick={() =>
+                iniciarEntrenamientoClase(claseActual.resumen.numeroClase - 1)
+              }
             >
               <Play size={16} />
               Practicar {claseActual.resumen.tituloCorto} ({claseActual.clase.movimientos.length})
@@ -341,7 +367,7 @@ export function App() {
             <button
               type="button"
               className="boton boton-primario"
-              onClick={() => setSecuenciaEntrenamiento(movimientosRutina)}
+              onClick={iniciarEntrenamientoRutina}
             >
               <Play size={15} />
               Iniciar rutina
@@ -360,7 +386,25 @@ export function App() {
       {secuenciaEntrenamiento && secuenciaEntrenamiento.length > 0 && (
         <ModalEntrenamiento
           secuencia={secuenciaEntrenamiento}
-          alCerrar={() => setSecuenciaEntrenamiento(null)}
+          tituloClase={
+            claseEntrenamientoIndice !== null
+              ? resumenesClases[claseEntrenamientoIndice]?.resumen.tituloCorto
+              : "Rutina personalizada"
+          }
+          tituloSiguienteClase={
+            siguienteClaseIndice !== null
+              ? resumenesClases[siguienteClaseIndice]?.resumen.tituloCorto
+              : null
+          }
+          alSiguienteClase={
+            siguienteClaseIndice !== null
+              ? () => iniciarEntrenamientoClase(siguienteClaseIndice)
+              : undefined
+          }
+          alCerrar={() => {
+            setSecuenciaEntrenamiento(null);
+            setClaseEntrenamientoIndice(null);
+          }}
         />
       )}
     </main>
