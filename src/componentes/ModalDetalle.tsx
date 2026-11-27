@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Check, Copy, Film, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, Copy, Film, Fullscreen, X } from "lucide-react";
 import type { FormatoVista, Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
+import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
 
 interface PropiedadesDetalle {
   movimiento: Movimiento;
@@ -13,6 +14,7 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
     movimiento.url_mp4 ? "mp4" : "gif"
   );
   const [copiado, setCopiado] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const corteJson = JSON.stringify(
     {
@@ -50,7 +52,7 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
 
         <div className="visor-media" style={{ borderRadius: "12px", cursor: "default" }}>
           {formatoActivo === "mp4" && movimiento.url_mp4 ? (
-            <video src={movimiento.url_mp4} autoPlay loop muted playsInline controls />
+            <video ref={videoRef} src={movimiento.url_mp4} autoPlay loop muted playsInline controls />
           ) : formatoActivo === "gif" && movimiento.url_gif ? (
             <img src={movimiento.url_gif} alt={movimiento.nombre_movimiento} />
           ) : (
@@ -63,6 +65,16 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
         </div>
 
         <div className="panel-controles" style={{ marginTop: "14px", marginBottom: 0 }}>
+          {formatoActivo === "mp4" && movimiento.url_mp4 && (
+            <button
+              type="button"
+              className="boton boton-primario"
+              onClick={() => abrirPantallaCompleta(videoRef.current)}
+            >
+              <Fullscreen size={15} />
+              Pantalla completa
+            </button>
+          )}
           <div className="selector-formato">
             <button
               type="button"

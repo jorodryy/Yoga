@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Check, EyeOff, Heart, Maximize2, Play, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus } from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
+import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
 import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
@@ -22,6 +23,7 @@ export function TarjetaMovimiento({
   alInspeccionar,
 }: PropiedadesTarjeta) {
   const [mostrarVideo, setMostrarVideo] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
 
@@ -35,14 +37,23 @@ export function TarjetaMovimiento({
 
   return (
     <article className={`tarjeta${estaEnRutina ? " en-rutina" : ""}`}>
-      <div className="visor-media" onClick={alternarReproduccion}>
+      <div
+        className="visor-media"
+        onClick={() => {
+          if (!mostrarVideo) {
+            alternarReproduccion();
+          }
+        }}
+      >
         {mostrarVideo && movimiento.url_mp4 ? (
           <video
+            ref={videoRef}
             src={movimiento.url_mp4}
             autoPlay
             loop
             muted
             playsInline
+            controls
             preload="metadata"
           />
         ) : mostrarVideo && movimiento.url_gif ? (
@@ -54,12 +65,16 @@ export function TarjetaMovimiento({
           />
         )}
 
-        <span className="etiqueta-indice">#{String(movimiento.indice).padStart(2, "0")}</span>
-        <span className="contador-esquina">
-          {formatearSegundos(Math.min(10, duracionTramo || 10))}
-        </span>
+        {!mostrarVideo && (
+          <>
+            <span className="etiqueta-indice">#{String(movimiento.indice).padStart(2, "0")}</span>
+            <span className="contador-esquina">
+              {formatearSegundos(Math.min(10, duracionTramo || 10))}
+            </span>
+          </>
+        )}
 
-        {tieneClip && (
+        {tieneClip && !mostrarVideo && (
           <button
             type="button"
             className="boton-ver-video"
@@ -68,9 +83,38 @@ export function TarjetaMovimiento({
               alternarReproduccion();
             }}
           >
-            {mostrarVideo ? <EyeOff size={13} /> : <Play size={13} />}
-            {mostrarVideo ? "Ver avatar" : "Ver video"}
+            <Play size={13} />
+            Ver video
           </button>
+        )}
+
+        {mostrarVideo && (
+          <div className="controles-superiores-video">
+            <button
+              type="button"
+              className="pildora-video"
+              onClick={(evento) => {
+                evento.stopPropagation();
+                setMostrarVideo(false);
+              }}
+            >
+              <EyeOff size={13} />
+              Avatar
+            </button>
+            {movimiento.url_mp4 && (
+              <button
+                type="button"
+                className="pildora-video pildora-video-acento"
+                onClick={(evento) => {
+                  evento.stopPropagation();
+                  abrirPantallaCompleta(videoRef.current);
+                }}
+              >
+                <Fullscreen size={13} />
+                Pantalla completa
+              </button>
+            )}
+          </div>
         )}
       </div>
 

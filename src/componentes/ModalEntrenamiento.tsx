@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Film, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Film, Fullscreen, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { extraerSegundosSugeridos, formatearSegundos } from "../utilidades/tiempo";
+import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
 
 interface PropiedadesEntrenamiento {
   secuencia: Movimiento[];
@@ -14,6 +15,7 @@ const CIRCUNFERENCIA = 2 * Math.PI * RADIO_CIRCULO;
 export function ModalEntrenamiento({ secuencia, alCerrar }: PropiedadesEntrenamiento) {
   const [indiceActual, setIndiceActual] = useState(0);
   const [activo, setActivo] = useState(true);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const movimientoActual = secuencia[indiceActual];
   const duracionTotal = extraerSegundosSugeridos(movimientoActual.duracion_sugerida);
@@ -78,7 +80,15 @@ export function ModalEntrenamiento({ secuencia, alCerrar }: PropiedadesEntrenami
         <div className="panel-entrenamiento">
           <div className="visor-media" style={{ width: "100%", borderRadius: "14px", cursor: "default" }}>
             {movimientoActual.url_mp4 ? (
-              <video src={movimientoActual.url_mp4} autoPlay loop muted playsInline />
+              <video
+                ref={videoRef}
+                src={movimientoActual.url_mp4}
+                autoPlay
+                loop
+                muted
+                playsInline
+                controls
+              />
             ) : movimientoActual.url_gif ? (
               <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />
             ) : (
@@ -86,6 +96,19 @@ export function ModalEntrenamiento({ secuencia, alCerrar }: PropiedadesEntrenami
                 <Film size={30} />
                 <strong>{movimientoActual.nombre_movimiento}</strong>
                 <span>{movimientoActual.instruccion_corta}</span>
+              </div>
+            )}
+
+            {movimientoActual.url_mp4 && (
+              <div className="controles-superiores-video">
+                <button
+                  type="button"
+                  className="pildora-video pildora-video-acento"
+                  onClick={() => abrirPantallaCompleta(videoRef.current)}
+                >
+                  <Fullscreen size={13} />
+                  Pantalla completa
+                </button>
               </div>
             )}
           </div>
