@@ -57,6 +57,7 @@ export function ModalEntrenamiento({
   const [enPantallaCompleta, setEnPantallaCompleta] = useState(iniciarEnPantallaCompleta);
   const [sesionFinalizada, setSesionFinalizada] = useState(false);
   const contenedorRef = useRef<HTMLDivElement | null>(null);
+  const toqueInicioXRef = useRef<number | null>(null);
 
   const movimientoActual = secuencia[indiceActual] ?? secuencia[0];
   const duracionTotal = extraerSegundosSugeridos(movimientoActual.duracion_sugerida);
@@ -143,18 +144,65 @@ export function ModalEntrenamiento({
   const desplazamiento = CIRCUNFERENCIA * (1 - progreso);
 
   function irAnterior(): void {
+    if (indiceActual <= 0) {
+      return;
+    }
+    const nuevoIndice = indiceActual - 1;
     setSesionFinalizada(false);
-    setIndiceActual((actual) => Math.max(0, actual - 1));
+    setIndiceActual(nuevoIndice);
+    if (vozActiva) {
+      hablarEjercicio(secuencia[nuevoIndice]);
+    }
   }
 
   function irSiguiente(): void {
     if (indiceActual < secuencia.length - 1) {
+      const nuevoIndice = indiceActual + 1;
       setSesionFinalizada(false);
-      setIndiceActual((actual) => actual + 1);
+      setIndiceActual(nuevoIndice);
+      if (vozActiva) {
+        hablarEjercicio(secuencia[nuevoIndice]);
+      }
       return;
     }
     if (alSiguienteClase) {
       alSiguienteClase();
+    }
+  }
+
+  useEffect(() => {
+    function manejarTeclado(evento: KeyboardEvent): void {
+      if (evento.key === "ArrowRight") {
+        evento.preventDefault();
+        irSiguiente();
+      } else if (evento.key === "ArrowLeft") {
+        evento.preventDefault();
+        irAnterior();
+      } else if (evento.key === " ") {
+        evento.preventDefault();
+        setActivo((estado) => !estado);
+      }
+    }
+    window.addEventListener("keydown", manejarTeclado);
+    return () => window.removeEventListener("keydown", manejarTeclado);
+  });
+
+  function iniciarToque(evento: React.TouchEvent): void {
+    toqueInicioXRef.current = evento.touches[0]?.clientX ?? null;
+  }
+
+  function finalizarToque(evento: React.TouchEvent): void {
+    const inicioX = toqueInicioXRef.current;
+    toqueInicioXRef.current = null;
+    if (inicioX === null) {
+      return;
+    }
+    const finX = evento.changedTouches[0]?.clientX ?? inicioX;
+    const diferencia = finX - inicioX;
+    if (diferencia <= -50) {
+      irSiguiente();
+    } else if (diferencia >= 50) {
+      irAnterior();
     }
   }
 
@@ -204,7 +252,11 @@ export function ModalEntrenamiento({
       onClick={enPantallaCompleta ? undefined : cerrarModal}
     >
       {enPantallaCompleta ? (
-        <div className="entrenamiento-inmersivo">
+        <div
+          className="entrenamiento-inmersivo"
+          onTouchStart={iniciarToque}
+          onTouchEnd={finalizarToque}
+        >
           <div className="video-inmersivo-wrap">
             {movimientoActual.url_mp4 ? (
               <video
@@ -275,6 +327,7 @@ export function ModalEntrenamiento({
                 disabled={indiceActual === 0}
               >
                 <SkipBack size={15} />
+                Anterior
               </button>
               <button
                 type="button"
@@ -285,16 +338,17 @@ export function ModalEntrenamiento({
                 {activo ? <Pause size={15} /> : <Play size={15} />}
                 {activo ? "Pausar" : "Seguir"}
               </button>
-              <button type="button" className="pildora-video" onClick={reiniciarMovimiento}>
-                <RotateCcw size={15} />
-              </button>
               <button
                 type="button"
                 className="pildora-video"
                 onClick={irSiguiente}
                 disabled={indiceActual === secuencia.length - 1 && !alSiguienteClase}
               >
+                Siguiente
                 <SkipForward size={15} />
+              </button>
+              <button type="button" className="pildora-video" onClick={reiniciarMovimiento}>
+                <RotateCcw size={15} />
               </button>
               {alSiguienteClase && tituloSiguienteClase && (
                 <button
@@ -418,6 +472,7 @@ export function ModalEntrenamiento({
                 disabled={indiceActual === 0}
               >
                 <SkipBack size={16} />
+                Anterior
               </button>
               <button
                 type="button"
@@ -427,16 +482,23 @@ export function ModalEntrenamiento({
                 {activo ? <Pause size={16} /> : <Play size={16} />}
                 {activo ? "Pausar" : "Continuar"}
               </button>
-              <button type="button" className="boton" onClick={reiniciarMovimiento}>
-                <RotateCcw size={16} />
-              </button>
               <button
                 type="button"
                 className="boton"
                 onClick={irSiguiente}
                 disabled={indiceActual === secuencia.length - 1 && !alSiguienteClase}
               >
+                Siguiente
                 <SkipForward size={16} />
+              </button>
+              <button
+                type="button"
+                className="boton boton-icono"
+                onClick={reiniciarMovimiento}
+                title="Reiniciar tiempo"
+                aria-label="Reiniciar tiempo"
+              >
+                <RotateCcw size={16} />
               </button>
             </div>
 

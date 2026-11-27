@@ -966,3 +966,9 @@ select {
   align-items: center;
   gap: 8px;
 }
+
+.boton:disabled,
+.pildora-video:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
