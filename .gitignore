@@ -1,4 +1,5 @@
 .netlify
+.cloudflare
 .env
 .venv
 __pycache__/
