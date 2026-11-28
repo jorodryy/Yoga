@@ -50,6 +50,7 @@ export function ModalEntrenamiento({
   const [activo, setActivo] = useState(true);
   const [enPantallaCompleta, setEnPantallaCompleta] = useState(iniciarEnPantallaCompleta);
   const [sesionFinalizada, setSesionFinalizada] = useState(false);
+  const [audioBloqueado, setAudioBloqueado] = useState(false);
   const contenedorRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const toqueInicioXRef = useRef<number | null>(null);
@@ -76,12 +77,31 @@ export function ModalEntrenamiento({
       return;
     }
     video.muted = !audioActivo;
-    if (activo) {
-      video.play().catch(() => {});
-    } else {
+    video.volume = 1;
+    if (!activo) {
       video.pause();
+      return;
     }
-  }, [activo, audioActivo, indiceActual, enPantallaCompleta]);
+    video
+      .play()
+      .then(() => setAudioBloqueado(false))
+      .catch(() => {
+        video.muted = true;
+        setAudioBloqueado(true);
+        video.play().catch(() => {});
+      });
+  }, [activo, audioActivo, indiceActual, enPantallaCompleta, movimientoActual.url_mp4]);
+
+  function desbloquearSonido(): void {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    alCambiarAudio(true);
+    video.muted = false;
+    video.volume = 1;
+    video.play().then(() => setAudioBloqueado(false)).catch(() => {});
+  }
 
   useEffect(() => {
     function sincronizarSalidaFullscreen(): void {
@@ -224,7 +244,6 @@ export function ModalEntrenamiento({
             {movimientoActual.url_mp4 ? (
               <video
                 ref={videoRef}
-                key={movimientoActual.id}
                 src={movimientoActual.url_mp4}
                 autoPlay
                 loop
@@ -253,10 +272,26 @@ export function ModalEntrenamiento({
 
             <div className="hud-derecha">
               <div className="hud-reloj">{formatearSegundos(segundosRestantes)}</div>
+              {audioBloqueado && (
+                <button
+                  type="button"
+                  className="pildora-video pildora-video-acento"
+                  onClick={desbloquearSonido}
+                >
+                  <Volume2 size={14} />
+                  Activar sonido
+                </button>
+              )}
               <button
                 type="button"
                 className={`pildora-video${audioActivo ? " pildora-video-acento" : ""}`}
-                onClick={() => alCambiarAudio(!audioActivo)}
+                onClick={() => {
+                  if (audioBloqueado) {
+                    desbloquearSonido();
+                    return;
+                  }
+                  alCambiarAudio(!audioActivo);
+                }}
                 aria-label={audioActivo ? "Silenciar audio" : "Activar audio"}
               >
                 {audioActivo ? <Volume2 size={14} /> : <VolumeX size={14} />}
@@ -360,7 +395,6 @@ export function ModalEntrenamiento({
               {movimientoActual.url_mp4 ? (
                 <video
                   ref={videoRef}
-                  key={movimientoActual.id}
                   src={movimientoActual.url_mp4}
                   autoPlay
                   loop
@@ -378,6 +412,16 @@ export function ModalEntrenamiento({
               )}
 
               <div className="controles-superiores-video">
+                {audioBloqueado && (
+                  <button
+                    type="button"
+                    className="pildora-video pildora-video-acento"
+                    onClick={desbloquearSonido}
+                  >
+                    <Volume2 size={13} />
+                    Activar sonido
+                  </button>
+                )}
                 <button
                   type="button"
                   className="pildora-video pildora-video-acento"

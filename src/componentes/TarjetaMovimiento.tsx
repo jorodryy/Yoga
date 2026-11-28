@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus, Volume2, VolumeX } from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
@@ -30,8 +31,39 @@ export function TarjetaMovimiento({
   alAlternarRutina,
   alAmpliarEjercicio,
 }: PropiedadesTarjeta) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [audioBloqueado, setAudioBloqueado] = useState(false);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
   const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!mostrarVideo || !video) {
+      setAudioBloqueado(false);
+      return;
+    }
+    video.muted = !audioActivo;
+    video.volume = 1;
+    video
+      .play()
+      .then(() => setAudioBloqueado(false))
+      .catch(() => {
+        // Si iOS/Android bloquea autoplay con sonido, reproduce silenciado y muestra botón de desbloqueo.
+        video.muted = true;
+        setAudioBloqueado(true);
+        video.play().catch(() => {});
+      });
+  }, [mostrarVideo, audioActivo]);
+
+  function desbloquearSonido(): void {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    video.muted = false;
+    video.volume = 1;
+    video.play().then(() => setAudioBloqueado(false)).catch(() => {});
+  }
 
   return (
     <article className={`tarjeta${estaEnRutina ? " en-rutina" : ""}`}>
@@ -45,6 +77,7 @@ export function TarjetaMovimiento({
       >
         {mostrarVideo && movimiento.url_mp4 ? (
           <video
+            ref={videoRef}
             src={movimiento.url_mp4}
             autoPlay
             loop
@@ -98,6 +131,19 @@ export function TarjetaMovimiento({
               <EyeOff size={13} />
               Avatar
             </button>
+            {audioBloqueado && (
+              <button
+                type="button"
+                className="pildora-video pildora-video-acento"
+                onClick={(evento) => {
+                  evento.stopPropagation();
+                  desbloquearSonido();
+                }}
+              >
+                <Volume2 size={13} />
+                Activar sonido
+              </button>
+            )}
             <button
               type="button"
               className="pildora-video pildora-video-acento"
