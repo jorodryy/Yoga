@@ -22,10 +22,11 @@ import {
   cargarProgreso,
   formatearFechaCorta,
   guardarProgreso,
-  obtenerFechaHoyIso,
+  registrarCambioClaseCompletada,
   type FrecuenciaDias,
   type ProgresoUsuario,
 } from "./utilidades/progreso";
+import { PlanSemanal } from "./componentes/PlanSemanal";
 import { TarjetaMovimiento } from "./componentes/TarjetaMovimiento";
 import { ModalEntrenamiento } from "./componentes/ModalEntrenamiento";
 
@@ -161,25 +162,11 @@ export function App() {
   }
 
   function alternarClaseCompletada(idClase: string): void {
-    setProgreso((actual) => {
-      const clasesActualizadas = { ...actual.clasesCompletadas };
-      if (clasesActualizadas[idClase]) {
-        delete clasesActualizadas[idClase];
-      } else {
-        clasesActualizadas[idClase] = obtenerFechaHoyIso();
-      }
-      return { ...actual, clasesCompletadas: clasesActualizadas };
-    });
+    setProgreso((actual) => registrarCambioClaseCompletada(actual, idClase));
   }
 
   function marcarClaseCompletada(idClase: string): void {
-    setProgreso((actual) => ({
-      ...actual,
-      clasesCompletadas: {
-        ...actual.clasesCompletadas,
-        [idClase]: obtenerFechaHoyIso(),
-      },
-    }));
+    setProgreso((actual) => registrarCambioClaseCompletada(actual, idClase, true));
   }
 
   function alternarEjercicioHecho(idMovimiento: string): void {
@@ -390,6 +377,12 @@ export function App() {
               )}
             </div>
           </section>
+
+          <PlanSemanal
+            clases={clases}
+            progreso={progreso}
+            alAbrirClase={abrirClase}
+          />
 
           <div className="cabecera-seccion">
             <h2>Todas las clases ({resumenesClases.length})</h2>
@@ -635,17 +628,19 @@ export function App() {
               ? resumenesClases[siguienteClaseIndice]?.resumen.tituloCorto
               : null
           }
+          alCompletarClase={
+            claseEntrenamientoIndice !== null
+              ? () => {
+                  const actual = resumenesClases[claseEntrenamientoIndice];
+                  if (actual) {
+                    marcarClaseCompletada(actual.clase.id);
+                  }
+                }
+              : undefined
+          }
           alSiguienteClase={
             siguienteClaseIndice !== null
-              ? () => {
-                  if (claseEntrenamientoIndice !== null) {
-                    const actual = resumenesClases[claseEntrenamientoIndice];
-                    if (actual) {
-                      marcarClaseCompletada(actual.clase.id);
-                    }
-                  }
-                  iniciarEntrenamientoClase(siguienteClaseIndice, 0, true);
-                }
+              ? () => iniciarEntrenamientoClase(siguienteClaseIndice, 0, true)
               : undefined
           }
           alCerrar={() => {

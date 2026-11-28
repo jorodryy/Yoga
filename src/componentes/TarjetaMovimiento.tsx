@@ -13,7 +13,12 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { Movimiento } from "../tipos";
-import { formatearSegundos } from "../utilidades/tiempo";
+import {
+  formatearDuracionHumana,
+  formatearSegundos,
+  obtenerDuracionRealSegundos,
+  obtenerEtiquetaRepeticiones,
+} from "../utilidades/tiempo";
 import { AvatarMovimiento } from "./AvatarMovimiento";
 
 interface PropiedadesTarjeta {
@@ -48,17 +53,20 @@ export function TarjetaMovimiento({
   alAmpliarEjercicio,
 }: PropiedadesTarjeta) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const yaAnuncioVozRef = useRef(false);
   const [audioBloqueado, setAudioBloqueado] = useState(false);
   const tieneClip = Boolean(movimiento.url_mp4 || movimiento.url_gif);
-  const duracionTramo = Math.max(0, movimiento.fin_seg - movimiento.inicio_seg);
+  const duracionRealSeg = obtenerDuracionRealSegundos(movimiento);
+  const etiquetaReps = obtenerEtiquetaRepeticiones(movimiento);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!mostrarVideo || !video) {
+      yaAnuncioVozRef.current = false;
       setAudioBloqueado(false);
       return;
     }
-    video.muted = !audioActivo;
+    video.muted = !audioActivo || yaAnuncioVozRef.current;
     video.volume = 1;
     video
       .play()
@@ -70,13 +78,27 @@ export function TarjetaMovimiento({
       });
   }, [mostrarVideo, audioActivo]);
 
+  function manejarFinPrimeraVuelta(): void {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    // Tras la primera vuelta con la instrucción hablada, el video sigue en bucle en silencio.
+    yaAnuncioVozRef.current = true;
+    video.muted = true;
+    video.currentTime = 0;
+    video.play().catch(() => {});
+  }
+
   function desbloquearSonido(): void {
     const video = videoRef.current;
     if (!video) {
       return;
     }
+    yaAnuncioVozRef.current = false;
     video.muted = false;
     video.volume = 1;
+    video.currentTime = 0;
     video.play().then(() => setAudioBloqueado(false)).catch(() => {});
   }
 
@@ -97,11 +119,11 @@ export function TarjetaMovimiento({
             ref={videoRef}
             src={movimiento.url_mp4}
             autoPlay
-            loop
             muted={!audioActivo}
             playsInline
             controls
             preload="metadata"
+            onEnded={manejarFinPrimeraVuelta}
           />
         ) : mostrarVideo && movimiento.url_gif ? (
           <img src={movimiento.url_gif} alt={movimiento.nombre_movimiento} />
@@ -115,9 +137,7 @@ export function TarjetaMovimiento({
         {!mostrarVideo && (
           <>
             <span className="etiqueta-indice">#{String(movimiento.indice).padStart(2, "0")}</span>
-            <span className="contador-esquina">
-              {formatearSegundos(Math.min(10, duracionTramo || 10))}
-            </span>
+            <span className="contador-esquina">{formatearSegundos(duracionRealSeg)}</span>
           </>
         )}
 
@@ -179,7 +199,11 @@ export function TarjetaMovimiento({
       <div className="barra-inferior-tarjeta">
         <div className="fila-superior-barra">
           <h3 className="titulo-movimiento">{movimiento.nombre_movimiento}</h3>
-          <span className="duracion-movimiento">{movimiento.duracion_sugerida}</span>
+          <span className="duracion-movimiento">
+            {etiquetaReps
+              ? `${etiquetaReps} · ${formatearDuracionHumana(duracionRealSeg)}`
+              : formatearDuracionHumana(duracionRealSeg)}
+          </span>
         </div>
         <p className="instruccion-movimiento">{movimiento.instruccion_corta}</p>
       </div>

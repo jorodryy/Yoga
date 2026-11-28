@@ -3,9 +3,12 @@ import {
   ArrowRight,
   Film,
   Fullscreen,
+  Gauge,
   Minimize2,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   SkipBack,
   SkipForward,
@@ -14,11 +17,23 @@ import {
   X,
 } from "lucide-react";
 import type { Movimiento } from "../tipos";
-import { extraerSegundosSugeridos, formatearSegundos } from "../utilidades/tiempo";
+import {
+  formatearDuracionHumana,
+  formatearSegundos,
+  obtenerDescansoEntreEjerciciosSeg,
+  obtenerDuracionRealSegundos,
+  obtenerEtiquetaRepeticiones,
+} from "../utilidades/tiempo";
 import {
   abrirContenedorPantallaCompleta,
   salirPantallaCompleta,
 } from "../utilidades/pantallaCompleta";
+import {
+  solicitarPantallaActiva,
+  tocarTonoCuentaRegresiva,
+  tocarTonoDescanso,
+  tocarTonoInicio,
+} from "../utilidades/senalesAudio";
 
 interface PropiedadesEntrenamiento {
   secuencia: Movimiento[];
@@ -29,11 +44,13 @@ interface PropiedadesEntrenamiento {
   tituloClase?: string;
   tituloSiguienteClase?: string | null;
   alSiguienteClase?: () => void;
+  alCompletarClase?: () => void;
   alCerrar: () => void;
 }
 
 const RADIO_CIRCULO = 58;
 const CIRCUNFERENCIA = 2 * Math.PI * RADIO_CIRCULO;
+const AJUSTE_TIEMPO_SEG = 10;
 
 export function ModalEntrenamiento({
   secuencia,
@@ -44,44 +61,96 @@ export function ModalEntrenamiento({
   tituloClase,
   tituloSiguienteClase,
   alSiguienteClase,
+  alCompletarClase,
   alCerrar,
 }: PropiedadesEntrenamiento) {
   const [indiceActual, setIndiceActual] = useState(indiceInicial);
   const [activo, setActivo] = useState(true);
   const [enPantallaCompleta, setEnPantallaCompleta] = useState(iniciarEnPantallaCompleta);
+  const [enDescanso, setEnDescanso] = useState(false);
+  const [duracionDescansoTotal, setDuracionDescansoTotal] = useState(0);
+  const [velocidadVideo, setVelocidadVideo] = useState<0.75 | 1>(1);
   const [sesionFinalizada, setSesionFinalizada] = useState(false);
   const [audioBloqueado, setAudioBloqueado] = useState(false);
   const contenedorRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const yaAnuncioVozRef = useRef(false);
   const toqueInicioXRef = useRef<number | null>(null);
+  const fueDeslizamientoRef = useRef(false);
 
   const movimientoActual = secuencia[indiceActual] ?? secuencia[0];
-  const duracionTotal = extraerSegundosSugeridos(movimientoActual.duracion_sugerida);
-  const [segundosRestantes, setSegundosRestantes] = useState(duracionTotal);
+  const movimientoSiguiente =
+    indiceActual < secuencia.length - 1 ? secuencia[indiceActual + 1] : null;
+  const duracionEjercicio = obtenerDuracionRealSegundos(movimientoActual);
+  const duracionTotal = enDescanso ? duracionDescansoTotal : duracionEjercicio;
+  const etiquetaReps = obtenerEtiquetaRepeticiones(movimientoActual);
+  const etiquetaRepsSiguiente = movimientoSiguiente
+    ? obtenerEtiquetaRepeticiones(movimientoSiguiente)
+    : null;
+  const [segundosRestantes, setSegundosRestantes] = useState(duracionEjercicio);
 
   useEffect(() => {
     const indiceValido = Math.min(Math.max(0, indiceInicial), secuencia.length - 1);
+    yaAnuncioVozRef.current = false;
     setIndiceActual(indiceValido);
+    setEnDescanso(false);
+    setDuracionDescansoTotal(0);
     setSesionFinalizada(false);
     setActivo(true);
-    setSegundosRestantes(extraerSegundosSugeridos(secuencia[indiceValido].duracion_sugerida));
+    setSegundosRestantes(obtenerDuracionRealSegundos(secuencia[indiceValido]));
   }, [secuencia, indiceInicial]);
 
   useEffect(() => {
-    setSegundosRestantes(extraerSegundosSugeridos(movimientoActual.duracion_sugerida));
-  }, [indiceActual, movimientoActual.duracion_sugerida]);
+    yaAnuncioVozRef.current = false;
+    setEnDescanso(false);
+    setDuracionDescansoTotal(0);
+    setSegundosRestantes(obtenerDuracionRealSegundos(movimientoActual));
+  }, [indiceActual, movimientoActual]);
+
+  // Mantiene la pantalla encendida en móvil y computador mientras la sesión está activa.
+  useEffect(() => {
+    let centinela: WakeLockSentinel | null = null;
+    let cancelado = false;
+
+    async function activarBloqueo(): Promise<void> {
+      if (!activo || sesionFinalizada) {
+        return;
+      }
+      const nuevo = await solicitarPantallaActiva();
+      if (cancelado) {
+        nuevo?.release().catch(() => {});
+        return;
+      }
+      centinela = nuevo;
+    }
+
+    function manejarVisibilidad(): void {
+      if (document.visibilityState === "visible" && activo && !sesionFinalizada) {
+        activarBloqueo();
+      }
+    }
+
+    activarBloqueo();
+    document.addEventListener("visibilitychange", manejarVisibilidad);
+    return () => {
+      cancelado = true;
+      document.removeEventListener("visibilitychange", manejarVisibilidad);
+      centinela?.release().catch(() => {});
+    };
+  }, [activo, sesionFinalizada]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) {
       return;
     }
-    video.muted = !audioActivo;
-    video.volume = 1;
-    if (!activo) {
+    video.playbackRate = velocidadVideo;
+    if (!activo || enDescanso) {
       video.pause();
       return;
     }
+    video.muted = !audioActivo || yaAnuncioVozRef.current;
+    video.volume = 1;
     video
       .play()
       .then(() => setAudioBloqueado(false))
@@ -90,7 +159,30 @@ export function ModalEntrenamiento({
         setAudioBloqueado(true);
         video.play().catch(() => {});
       });
-  }, [activo, audioActivo, indiceActual, enPantallaCompleta, movimientoActual.url_mp4]);
+  }, [
+    activo,
+    audioActivo,
+    enDescanso,
+    velocidadVideo,
+    indiceActual,
+    enPantallaCompleta,
+    movimientoActual.url_mp4,
+  ]);
+
+  function manejarFinPrimeraVuelta(): void {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    // La voz original se escucha una sola vez por ejercicio; luego el bucle continúa en silencio.
+    yaAnuncioVozRef.current = true;
+    video.muted = true;
+    video.currentTime = 0;
+    video.playbackRate = velocidadVideo;
+    if (activo) {
+      video.play().catch(() => {});
+    }
+  }
 
   function desbloquearSonido(): void {
     const video = videoRef.current;
@@ -98,8 +190,10 @@ export function ModalEntrenamiento({
       return;
     }
     alCambiarAudio(true);
+    yaAnuncioVozRef.current = false;
     video.muted = false;
     video.volume = 1;
+    video.currentTime = 0;
     video.play().then(() => setAudioBloqueado(false)).catch(() => {});
   }
 
@@ -125,14 +219,45 @@ export function ModalEntrenamiento({
 
     const temporizador = window.setInterval(() => {
       setSegundosRestantes((previo) => {
-        if (previo > 1) {
-          return previo - 1;
+        const siguienteSegundo = previo - 1;
+        if (audioActivo && siguienteSegundo >= 1 && siguienteSegundo <= 3) {
+          tocarTonoCuentaRegresiva();
         }
-        if (indiceActual < secuencia.length - 1) {
-          setIndiceActual((siguiente) => siguiente + 1);
-          return extraerSegundosSugeridos(secuencia[indiceActual + 1].duracion_sugerida);
+        if (previo > 1) {
+          return siguienteSegundo;
+        }
+        if (enDescanso) {
+          setEnDescanso(false);
+          setDuracionDescansoTotal(0);
+          if (audioActivo) {
+            tocarTonoInicio();
+          }
+          if (indiceActual < secuencia.length - 1) {
+            const siguienteIndice = indiceActual + 1;
+            setIndiceActual(siguienteIndice);
+            return obtenerDuracionRealSegundos(secuencia[siguienteIndice]);
+          }
+          return 0;
+        }
+        if (movimientoSiguiente) {
+          const descansoSeg = obtenerDescansoEntreEjerciciosSeg(
+            movimientoActual,
+            movimientoSiguiente
+          );
+          if (audioActivo) {
+            tocarTonoDescanso();
+          }
+          setEnDescanso(true);
+          setDuracionDescansoTotal(descansoSeg);
+          return descansoSeg;
+        }
+        if (alCompletarClase) {
+          alCompletarClase();
         }
         if (alSiguienteClase) {
+          if (audioActivo) {
+            tocarTonoInicio();
+          }
           alSiguienteClase();
           return 0;
         }
@@ -143,12 +268,37 @@ export function ModalEntrenamiento({
     }, 1000);
 
     return () => window.clearInterval(temporizador);
-  }, [activo, indiceActual, secuencia, sesionFinalizada, alSiguienteClase]);
+  }, [
+    activo,
+    audioActivo,
+    enDescanso,
+    indiceActual,
+    movimientoActual,
+    movimientoSiguiente,
+    secuencia,
+    sesionFinalizada,
+    alCompletarClase,
+    alSiguienteClase,
+  ]);
 
-  const progreso = duracionTotal > 0 ? segundosRestantes / duracionTotal : 0;
+  const progreso = duracionTotal > 0 ? Math.min(1, segundosRestantes / duracionTotal) : 0;
   const desplazamiento = CIRCUNFERENCIA * (1 - progreso);
 
+  function ajustarTiempo(deltaSeg: number): void {
+    setSegundosRestantes((actual) => Math.max(3, actual + deltaSeg));
+  }
+
+  function alternarVelocidad(): void {
+    setVelocidadVideo((actual) => (actual === 1 ? 0.75 : 1));
+  }
+
   function irAnterior(): void {
+    if (enDescanso) {
+      setEnDescanso(false);
+      setDuracionDescansoTotal(0);
+      setSegundosRestantes(duracionEjercicio);
+      return;
+    }
     if (indiceActual <= 0) {
       return;
     }
@@ -157,58 +307,39 @@ export function ModalEntrenamiento({
   }
 
   function irSiguiente(): void {
+    if (enDescanso && movimientoSiguiente) {
+      setEnDescanso(false);
+      setDuracionDescansoTotal(0);
+      if (audioActivo) {
+        tocarTonoInicio();
+      }
+      setIndiceActual((actual) => actual + 1);
+      return;
+    }
     if (indiceActual < secuencia.length - 1) {
       setSesionFinalizada(false);
       setIndiceActual((actual) => actual + 1);
       return;
+    }
+    if (alCompletarClase) {
+      alCompletarClase();
     }
     if (alSiguienteClase) {
       alSiguienteClase();
     }
   }
 
-  useEffect(() => {
-    function manejarTeclado(evento: KeyboardEvent): void {
-      if (evento.key === "ArrowRight") {
-        evento.preventDefault();
-        irSiguiente();
-      } else if (evento.key === "ArrowLeft") {
-        evento.preventDefault();
-        irAnterior();
-      } else if (evento.key === " ") {
-        evento.preventDefault();
-        setActivo((estado) => !estado);
-      }
-    }
-    window.addEventListener("keydown", manejarTeclado);
-    return () => window.removeEventListener("keydown", manejarTeclado);
-  });
-
-  function iniciarToque(evento: React.TouchEvent): void {
-    toqueInicioXRef.current = evento.touches[0]?.clientX ?? null;
-  }
-
-  function finalizarToque(evento: React.TouchEvent): void {
-    const inicioX = toqueInicioXRef.current;
-    toqueInicioXRef.current = null;
-    if (inicioX === null) {
-      return;
-    }
-    const finX = evento.changedTouches[0]?.clientX ?? inicioX;
-    const diferencia = finX - inicioX;
-    if (diferencia <= -50) {
-      irSiguiente();
-    } else if (diferencia >= 50) {
-      irAnterior();
-    }
-  }
-
   function reiniciarMovimiento(): void {
+    yaAnuncioVozRef.current = false;
+    setEnDescanso(false);
+    setDuracionDescansoTotal(0);
     setSesionFinalizada(false);
-    setSegundosRestantes(duracionTotal);
+    setSegundosRestantes(duracionEjercicio);
     setActivo(true);
     if (videoRef.current) {
+      videoRef.current.muted = !audioActivo;
       videoRef.current.currentTime = 0;
+      videoRef.current.playbackRate = velocidadVideo;
       videoRef.current.play().catch(() => {});
     }
   }
@@ -228,6 +359,80 @@ export function ModalEntrenamiento({
     alCerrar();
   }
 
+  useEffect(() => {
+    function manejarTeclado(evento: KeyboardEvent): void {
+      if (evento.target instanceof HTMLInputElement || evento.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+      const tecla = evento.key.toLowerCase();
+      if (evento.key === "ArrowRight") {
+        evento.preventDefault();
+        irSiguiente();
+      } else if (evento.key === "ArrowLeft") {
+        evento.preventDefault();
+        irAnterior();
+      } else if (evento.key === " ") {
+        evento.preventDefault();
+        setActivo((estado) => !estado);
+      } else if (evento.key === "Enter" && enDescanso) {
+        evento.preventDefault();
+        irSiguiente();
+      } else if (evento.key === "ArrowUp" || evento.key === "+") {
+        evento.preventDefault();
+        ajustarTiempo(AJUSTE_TIEMPO_SEG);
+      } else if (evento.key === "ArrowDown" || evento.key === "-") {
+        evento.preventDefault();
+        ajustarTiempo(-AJUSTE_TIEMPO_SEG);
+      } else if (tecla === "r") {
+        evento.preventDefault();
+        reiniciarMovimiento();
+      } else if (tecla === "f") {
+        evento.preventDefault();
+        alternarPantallaCompleta();
+      } else if (tecla === "m") {
+        evento.preventDefault();
+        alCambiarAudio(!audioActivo);
+      } else if (tecla === "v") {
+        evento.preventDefault();
+        alternarVelocidad();
+      } else if (evento.key === "Escape" && !enPantallaCompleta) {
+        cerrarModal();
+      }
+    }
+    window.addEventListener("keydown", manejarTeclado);
+    return () => window.removeEventListener("keydown", manejarTeclado);
+  });
+
+  function iniciarToque(evento: React.TouchEvent): void {
+    toqueInicioXRef.current = evento.touches[0]?.clientX ?? null;
+    fueDeslizamientoRef.current = false;
+  }
+
+  function finalizarToque(evento: React.TouchEvent): void {
+    const inicioX = toqueInicioXRef.current;
+    toqueInicioXRef.current = null;
+    if (inicioX === null) {
+      return;
+    }
+    const finX = evento.changedTouches[0]?.clientX ?? inicioX;
+    const diferencia = finX - inicioX;
+    if (diferencia <= -50) {
+      fueDeslizamientoRef.current = true;
+      irSiguiente();
+    } else if (diferencia >= 50) {
+      fueDeslizamientoRef.current = true;
+      irAnterior();
+    }
+  }
+
+  function manejarToqueVideoInmersivo(): void {
+    if (fueDeslizamientoRef.current || enDescanso) {
+      fueDeslizamientoRef.current = false;
+      return;
+    }
+    setActivo((estado) => !estado);
+  }
+
   return (
     <div
       ref={contenedorRef}
@@ -240,15 +445,15 @@ export function ModalEntrenamiento({
           onTouchStart={iniciarToque}
           onTouchEnd={finalizarToque}
         >
-          <div className="video-inmersivo-wrap">
+          <div className="video-inmersivo-wrap" onClick={manejarToqueVideoInmersivo}>
             {movimientoActual.url_mp4 ? (
               <video
                 ref={videoRef}
                 src={movimientoActual.url_mp4}
                 autoPlay
-                loop
                 muted={!audioActivo}
                 playsInline
+                onEnded={manejarFinPrimeraVuelta}
               />
             ) : movimientoActual.url_gif ? (
               <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />
@@ -258,19 +463,58 @@ export function ModalEntrenamiento({
                 <strong>{movimientoActual.nombre_movimiento}</strong>
               </div>
             )}
+
+            {!activo && !enDescanso && (
+              <div className="capa-pausa-grande">
+                <Play size={34} />
+                <span>PAUSADO</span>
+                <small>Toca la pantalla o pulsa Espacio para continuar</small>
+              </div>
+            )}
+
+            {enDescanso && movimientoSiguiente && (
+              <div className="capa-descanso" onClick={(evento) => evento.stopPropagation()}>
+                <span className="etiqueta-descanso">Descanso · Prepárate</span>
+                <div className="reloj-descanso-grande">{formatearSegundos(segundosRestantes)}</div>
+                <p className="siguiente-descanso-titulo">
+                  Siguiente: <strong>{movimientoSiguiente.nombre_movimiento}</strong>
+                </p>
+                <p className="siguiente-descanso-meta">
+                  {movimientoSiguiente.instruccion_corta}
+                  {etiquetaRepsSiguiente ? ` · ${etiquetaRepsSiguiente}` : ""}
+                </p>
+                <button
+                  type="button"
+                  className="boton boton-primario"
+                  onClick={irSiguiente}
+                >
+                  Empezar ahora <ArrowRight size={15} />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="hud-inmersivo-superior">
             <div className="hud-info-ejercicio">
               <span className="hud-badge">
-                {tituloClase ? `${tituloClase} · ` : ""}
-                {indiceActual + 1}/{secuencia.length}
+                {enDescanso
+                  ? "Descanso entre ejercicios"
+                  : `${tituloClase ? `${tituloClase} · ` : ""}${indiceActual + 1}/${secuencia.length}`}
               </span>
-              <strong>{movimientoActual.nombre_movimiento}</strong>
-              <span>{movimientoActual.instruccion_corta}</span>
+              <strong>
+                {enDescanso && movimientoSiguiente
+                  ? `Siguiente: ${movimientoSiguiente.nombre_movimiento}`
+                  : movimientoActual.nombre_movimiento}
+              </strong>
+              <span>
+                {enDescanso && movimientoSiguiente
+                  ? movimientoSiguiente.instruccion_corta
+                  : movimientoActual.instruccion_corta}
+              </span>
             </div>
 
             <div className="hud-derecha">
+              {etiquetaReps && !enDescanso && <div className="hud-reps">{etiquetaReps}</div>}
               <div className="hud-reloj">{formatearSegundos(segundosRestantes)}</div>
               {audioBloqueado && (
                 <button
@@ -282,6 +526,15 @@ export function ModalEntrenamiento({
                   Activar sonido
                 </button>
               )}
+              <button
+                type="button"
+                className={`pildora-video${velocidadVideo === 0.75 ? " pildora-video-acento" : ""}`}
+                onClick={alternarVelocidad}
+                title="Cambiar velocidad del video"
+              >
+                <Gauge size={13} />
+                {velocidadVideo}x
+              </button>
               <button
                 type="button"
                 className={`pildora-video${audioActivo ? " pildora-video-acento" : ""}`}
@@ -321,10 +574,19 @@ export function ModalEntrenamiento({
                 type="button"
                 className="pildora-video"
                 onClick={irAnterior}
-                disabled={indiceActual === 0}
+                disabled={indiceActual === 0 && !enDescanso}
               >
                 <SkipBack size={15} />
                 Anterior
+              </button>
+              <button
+                type="button"
+                className="pildora-video"
+                onClick={() => ajustarTiempo(-AJUSTE_TIEMPO_SEG)}
+                title="Restar 10 segundos"
+              >
+                <Minus size={13} />
+                10s
               </button>
               <button
                 type="button"
@@ -334,6 +596,15 @@ export function ModalEntrenamiento({
               >
                 {activo ? <Pause size={15} /> : <Play size={15} />}
                 {activo ? "Pausar" : "Seguir"}
+              </button>
+              <button
+                type="button"
+                className="pildora-video"
+                onClick={() => ajustarTiempo(AJUSTE_TIEMPO_SEG)}
+                title="Sumar 10 segundos"
+              >
+                <Plus size={13} />
+                10s
               </button>
               <button
                 type="button"
@@ -357,6 +628,11 @@ export function ModalEntrenamiento({
                 </button>
               )}
             </div>
+
+            <div className="guia-teclado">
+              Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar descanso · R: Repetir · V:{" "}
+              {velocidadVideo === 1 ? "0.75x" : "1x"} · M: Audio · F: Salir
+            </div>
           </div>
         </div>
       ) : (
@@ -370,6 +646,15 @@ export function ModalEntrenamiento({
               <p className="subtitulo-modal">{movimientoActual.clase_nombre}</p>
             </div>
             <div className="acciones-tarjeta">
+              <button
+                type="button"
+                className={`boton${velocidadVideo === 0.75 ? " activo-rutina" : ""}`}
+                onClick={alternarVelocidad}
+                title="Cambiar velocidad de reproducción"
+              >
+                <Gauge size={15} />
+                {velocidadVideo}x
+              </button>
               <button
                 type="button"
                 className={`boton${audioActivo ? " activo-rutina" : ""}`}
@@ -391,15 +676,23 @@ export function ModalEntrenamiento({
           </div>
 
           <div className="panel-entrenamiento">
-            <div className="visor-media" style={{ width: "100%", borderRadius: "14px", cursor: "default" }}>
+            <div
+              className="visor-media"
+              style={{ width: "100%", borderRadius: "14px", cursor: "pointer" }}
+              onClick={() => {
+                if (!enDescanso) {
+                  setActivo((estado) => !estado);
+                }
+              }}
+            >
               {movimientoActual.url_mp4 ? (
                 <video
                   ref={videoRef}
                   src={movimientoActual.url_mp4}
                   autoPlay
-                  loop
                   muted={!audioActivo}
                   playsInline
+                  onEnded={manejarFinPrimeraVuelta}
                 />
               ) : movimientoActual.url_gif ? (
                 <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />
@@ -411,7 +704,17 @@ export function ModalEntrenamiento({
                 </div>
               )}
 
-              <div className="controles-superiores-video">
+              {!activo && !enDescanso && (
+                <div className="capa-pausa-grande">
+                  <Play size={28} />
+                  <span>PAUSADO</span>
+                </div>
+              )}
+
+              <div
+                className="controles-superiores-video"
+                onClick={(evento) => evento.stopPropagation()}
+              >
                 {audioBloqueado && (
                   <button
                     type="button"
@@ -434,39 +737,74 @@ export function ModalEntrenamiento({
             </div>
 
             <div>
-              <h3 style={{ fontSize: "22px", marginBottom: "4px" }}>
-                {movimientoActual.nombre_movimiento}
-              </h3>
-              <p style={{ color: "#cbd5e1", fontSize: "15px" }}>
-                {movimientoActual.instruccion_corta} ·{" "}
-                <strong style={{ color: "#facc15" }}>{movimientoActual.duracion_sugerida}</strong>
-              </p>
+              {enDescanso && movimientoSiguiente ? (
+                <>
+                  <span className="etiqueta-descanso">Descanso · Prepárate</span>
+                  <h3 style={{ fontSize: "20px", margin: "6px 0 4px" }}>
+                    Siguiente: {movimientoSiguiente.nombre_movimiento}
+                  </h3>
+                  <p style={{ color: "#cbd5e1", fontSize: "14.5px" }}>
+                    {movimientoSiguiente.instruccion_corta}
+                    {etiquetaRepsSiguiente ? ` · ${etiquetaRepsSiguiente}` : ""}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 style={{ fontSize: "22px", marginBottom: "4px" }}>
+                    {movimientoActual.nombre_movimiento}
+                  </h3>
+                  <p style={{ color: "#cbd5e1", fontSize: "15px" }}>
+                    {movimientoActual.instruccion_corta} ·{" "}
+                    <strong style={{ color: "#facc15" }}>
+                      {etiquetaReps
+                        ? `${etiquetaReps} (${formatearDuracionHumana(duracionEjercicio)})`
+                        : formatearDuracionHumana(duracionEjercicio)}
+                    </strong>
+                  </p>
+                </>
+              )}
             </div>
 
-            <div className="reloj-circular">
-              <svg width="140" height="140" viewBox="0 0 140 140">
-                <circle
-                  cx="70"
-                  cy="70"
-                  r={RADIO_CIRCULO}
-                  fill="none"
-                  stroke="rgba(148, 163, 184, 0.16)"
-                  strokeWidth="8"
-                />
-                <circle
-                  cx="70"
-                  cy="70"
-                  r={RADIO_CIRCULO}
-                  fill="none"
-                  stroke="#facc15"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeDasharray={CIRCUNFERENCIA}
-                  strokeDashoffset={desplazamiento}
-                  transform="rotate(-90 70 70)"
-                />
-              </svg>
-              <span className="reloj-texto">{formatearSegundos(segundosRestantes)}</span>
+            <div className="fila-reloj-ajustes">
+              <button
+                type="button"
+                className="boton"
+                onClick={() => ajustarTiempo(-AJUSTE_TIEMPO_SEG)}
+              >
+                -10s
+              </button>
+              <div className="reloj-circular">
+                <svg width="140" height="140" viewBox="0 0 140 140">
+                  <circle
+                    cx="70"
+                    cy="70"
+                    r={RADIO_CIRCULO}
+                    fill="none"
+                    stroke="rgba(148, 163, 184, 0.16)"
+                    strokeWidth="8"
+                  />
+                  <circle
+                    cx="70"
+                    cy="70"
+                    r={RADIO_CIRCULO}
+                    fill="none"
+                    stroke="#facc15"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={CIRCUNFERENCIA}
+                    strokeDashoffset={desplazamiento}
+                    transform="rotate(-90 70 70)"
+                  />
+                </svg>
+                <span className="reloj-texto">{formatearSegundos(segundosRestantes)}</span>
+              </div>
+              <button
+                type="button"
+                className="boton"
+                onClick={() => ajustarTiempo(AJUSTE_TIEMPO_SEG)}
+              >
+                +10s
+              </button>
             </div>
 
             <div className="controles-entrenamiento">
@@ -474,7 +812,7 @@ export function ModalEntrenamiento({
                 type="button"
                 className="boton"
                 onClick={irAnterior}
-                disabled={indiceActual === 0}
+                disabled={indiceActual === 0 && !enDescanso}
               >
                 <SkipBack size={16} />
                 Anterior
@@ -500,11 +838,16 @@ export function ModalEntrenamiento({
                 type="button"
                 className="boton boton-icono"
                 onClick={reiniciarMovimiento}
-                title="Reiniciar tiempo"
+                title="Reiniciar tiempo (R)"
                 aria-label="Reiniciar tiempo"
               >
                 <RotateCcw size={16} />
               </button>
+            </div>
+
+            <div className="guia-teclado">
+              Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar descanso · R: Repetir · F:
+              Pantalla completa · V: 0.75x
             </div>
 
             {alSiguienteClase && tituloSiguienteClase && (

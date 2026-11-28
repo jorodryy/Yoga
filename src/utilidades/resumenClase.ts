@@ -1,6 +1,6 @@
 import type { ClaseYoga } from "../tipos";
 import { detectarCategoriaMovimiento } from "../componentes/AvatarMovimiento";
-import { extraerSegundosSugeridos } from "./tiempo";
+import { obtenerDuracionRealSegundos } from "./tiempo";
 
 export interface ResumenClase {
   numeroClase: number;
@@ -31,7 +31,7 @@ export function construirResumenClase(clase: ClaseYoga, indiceCero: number): Res
       movimiento.instruccion_corta
     );
     conteoCategorias[categoria] = (conteoCategorias[categoria] ?? 0) + 1;
-    segundosTotales += extraerSegundosSugeridos(movimiento.duracion_sugerida);
+    segundosTotales += obtenerDuracionRealSegundos(movimiento);
   }
 
   const categoriasOrdenadas = Object.entries(conteoCategorias).sort((a, b) => b[1] - a[1]);
@@ -41,7 +41,7 @@ export function construirResumenClase(clase: ClaseYoga, indiceCero: number): Res
   const enfoquePrincipal = ETIQUETA_ENFOQUE[principal] ?? "Movilidad y flujo";
   const enfoqueSecundario = secundaria ? ETIQUETA_ENFOQUE[secundaria]?.toLowerCase() : null;
 
-  const minutosEstimados = Math.max(5, Math.round((segundosTotales * 1.4) / 60));
+  const minutosEstimados = Math.max(1, Math.round(segundosTotales / 60));
   const ejemplosDestacados = clase.movimientos
     .slice(0, 3)
     .map((movimiento) => movimiento.nombre_movimiento);
