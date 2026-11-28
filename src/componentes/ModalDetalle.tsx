@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Film, Fullscreen, Volume2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Film, Fullscreen, X } from "lucide-react";
 import type { FormatoVista, Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
 import { abrirPantallaCompleta } from "../utilidades/pantallaCompleta";
-import { detenerVoz, hablarEjercicio, soportaVoz } from "../utilidades/vozGuia";
 
 interface PropiedadesDetalle {
   movimiento: Movimiento;
@@ -14,30 +13,7 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
   const [formatoActivo, setFormatoActivo] = useState<FormatoVista>(
     movimiento.url_mp4 ? "mp4" : "gif"
   );
-  const [copiado, setCopiado] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  useEffect(() => {
-    return () => detenerVoz();
-  }, []);
-
-  const corteJson = JSON.stringify(
-    {
-      inicio_seg: movimiento.inicio_seg,
-      fin_seg: movimiento.fin_seg,
-      nombre_movimiento: movimiento.nombre_movimiento,
-      instruccion_corta: movimiento.instruccion_corta,
-      duracion_sugerida: movimiento.duracion_sugerida,
-    },
-    null,
-    2
-  );
-
-  async function copiarCorte(): Promise<void> {
-    await navigator.clipboard.writeText(corteJson);
-    setCopiado(true);
-    window.setTimeout(() => setCopiado(false), 1800);
-  }
 
   return (
     <div className="fondo-modal" onClick={alCerrar}>
@@ -69,6 +45,10 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
           )}
         </div>
 
+        <p style={{ marginTop: "12px", color: "#cbd5e1", fontSize: "14.5px" }}>
+          {movimiento.instruccion_corta}
+        </p>
+
         <div className="panel-controles" style={{ marginTop: "14px", marginBottom: 0 }}>
           {formatoActivo === "mp4" && movimiento.url_mp4 && (
             <button
@@ -80,39 +60,25 @@ export function ModalDetalle({ movimiento, alCerrar }: PropiedadesDetalle) {
               Pantalla completa
             </button>
           )}
-          {soportaVoz() && (
-            <button
-              type="button"
-              className="boton boton-secundario"
-              onClick={() => hablarEjercicio(movimiento)}
-            >
-              <Volume2 size={15} />
-              Escuchar en ruso
-            </button>
+          {movimiento.url_gif && (
+            <div className="selector-formato">
+              <button
+                type="button"
+                className={formatoActivo === "mp4" ? "activo" : ""}
+                onClick={() => setFormatoActivo("mp4")}
+              >
+                MP4 Web
+              </button>
+              <button
+                type="button"
+                className={formatoActivo === "gif" ? "activo" : ""}
+                onClick={() => setFormatoActivo("gif")}
+              >
+                GIF Bucle
+              </button>
+            </div>
           )}
-          <div className="selector-formato">
-            <button
-              type="button"
-              className={formatoActivo === "mp4" ? "activo" : ""}
-              onClick={() => setFormatoActivo("mp4")}
-            >
-              MP4 Web
-            </button>
-            <button
-              type="button"
-              className={formatoActivo === "gif" ? "activo" : ""}
-              onClick={() => setFormatoActivo("gif")}
-            >
-              GIF Bucle
-            </button>
-          </div>
-          <button type="button" className="boton" onClick={copiarCorte}>
-            {copiado ? <Check size={15} /> : <Copy size={15} />}
-            {copiado ? "JSON copiado" : "Copiar corte JSON"}
-          </button>
         </div>
-
-        <pre className="bloque-json">{corteJson}</pre>
       </div>
     </div>
   );
