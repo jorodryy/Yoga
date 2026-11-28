@@ -44,6 +44,17 @@ function cargarFavoritosGuardados(): string[] {
   }
 }
 
+function resolverRutaAsset(ruta: string | null): string | null {
+  if (!ruta) {
+    return null;
+  }
+  if (/^(https?:|blob:|data:)/.test(ruta)) {
+    return ruta;
+  }
+  const base = import.meta.env.BASE_URL;
+  return `${base}${ruta.replace(/^\/+/, "")}`;
+}
+
 export function App() {
   const [clases, setClases] = useState<ClaseYoga[]>([]);
   const [claseSeleccionadaId, setClaseSeleccionadaId] = useState<string | null>(null);
@@ -61,12 +72,20 @@ export function App() {
 
   useEffect(() => {
     async function cargarCatalogoInicial(): Promise<void> {
-      const respuesta = await fetch("/datos/catalogo.json");
+      const respuesta = await fetch(`${import.meta.env.BASE_URL}datos/catalogo.json`);
       if (!respuesta.ok) {
         return;
       }
       const catalogo: CatalogoClases = await respuesta.json();
-      setClases(catalogo.clases);
+      const clasesResueltas = catalogo.clases.map((clase) => ({
+        ...clase,
+        movimientos: clase.movimientos.map((movimiento) => ({
+          ...movimiento,
+          url_mp4: resolverRutaAsset(movimiento.url_mp4),
+          url_gif: resolverRutaAsset(movimiento.url_gif),
+        })),
+      }));
+      setClases(clasesResueltas);
     }
     cargarCatalogoInicial();
   }, []);
