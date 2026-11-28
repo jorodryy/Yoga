@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, EyeOff, Fullscreen, Heart, Maximize2, Play, Plus, Volume2, VolumeX } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Circle,
+  EyeOff,
+  Fullscreen,
+  Heart,
+  Maximize2,
+  Play,
+  Plus,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import type { Movimiento } from "../tipos";
 import { formatearSegundos } from "../utilidades/tiempo";
 import { AvatarMovimiento } from "./AvatarMovimiento";
@@ -8,11 +20,13 @@ interface PropiedadesTarjeta {
   movimiento: Movimiento;
   mostrarVideo: boolean;
   audioActivo: boolean;
+  estaHecho: boolean;
   esFavorito: boolean;
   estaEnRutina: boolean;
   alActivarVideo: (movimiento: Movimiento) => void;
   alOcultarVideo: () => void;
   alAlternarAudio: () => void;
+  alAlternarHecho: (idMovimiento: string) => void;
   alAlternarFavorito: (idMovimiento: string) => void;
   alAlternarRutina: (idMovimiento: string) => void;
   alAmpliarEjercicio: (movimiento: Movimiento) => void;
@@ -22,11 +36,13 @@ export function TarjetaMovimiento({
   movimiento,
   mostrarVideo,
   audioActivo,
+  estaHecho,
   esFavorito,
   estaEnRutina,
   alActivarVideo,
   alOcultarVideo,
   alAlternarAudio,
+  alAlternarHecho,
   alAlternarFavorito,
   alAlternarRutina,
   alAmpliarEjercicio,
@@ -48,7 +64,6 @@ export function TarjetaMovimiento({
       .play()
       .then(() => setAudioBloqueado(false))
       .catch(() => {
-        // Si iOS/Android bloquea autoplay con sonido, reproduce silenciado y muestra botón de desbloqueo.
         video.muted = true;
         setAudioBloqueado(true);
         video.play().catch(() => {});
@@ -66,7 +81,9 @@ export function TarjetaMovimiento({
   }
 
   return (
-    <article className={`tarjeta${estaEnRutina ? " en-rutina" : ""}`}>
+    <article
+      className={`tarjeta${estaEnRutina ? " en-rutina" : ""}${estaHecho ? " tarjeta-hecha" : ""}`}
+    >
       <div
         className="visor-media"
         onClick={() => {
@@ -168,9 +185,15 @@ export function TarjetaMovimiento({
       </div>
 
       <div className="pie-tarjeta">
-        <span className="rango-tiempo">
-          {formatearSegundos(movimiento.inicio_seg)} – {formatearSegundos(movimiento.fin_seg)}
-        </span>
+        <button
+          type="button"
+          className={`boton-chulear${estaHecho ? " chuleado" : ""}`}
+          onClick={() => alAlternarHecho(movimiento.id)}
+        >
+          {estaHecho ? <CheckCircle2 size={15} /> : <Circle size={15} />}
+          {estaHecho ? "Hecho" : "Chulear"}
+        </button>
+
         <div className="acciones-tarjeta">
           <button
             type="button"

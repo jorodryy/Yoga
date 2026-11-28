@@ -1,22 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Calendar,
+  CheckCircle2,
+  Circle,
   Clock,
-  FolderUp,
   Heart,
   Layers,
   Play,
+  RotateCcw,
   Search,
   Trash2,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import type { CatalogoClases, ClaseYoga, Movimiento } from "./tipos";
-import { importarArchivosLocales } from "./utilidades/tiempo";
 import { construirResumenClase } from "./utilidades/resumenClase";
+import {
+  calcularPlanSiguienteClase,
+  cargarProgreso,
+  formatearFechaCorta,
+  guardarProgreso,
+  obtenerFechaHoyIso,
+  type FrecuenciaDias,
+  type ProgresoUsuario,
+} from "./utilidades/progreso";
 import { TarjetaMovimiento } from "./componentes/TarjetaMovimiento";
-import { ModalDetalle } from "./componentes/ModalDetalle";
 import { ModalEntrenamiento } from "./componentes/ModalEntrenamiento";
 
 const CLAVE_FAVORITOS = "animalyoga_favoritos_v1";
@@ -40,17 +50,14 @@ export function App() {
   const [busqueda, setBusqueda] = useState("");
   const [soloFavoritos, setSoloFavoritos] = useState(false);
   const [favoritos, setFavoritos] = useState<string[]>(cargarFavoritosGuardados);
+  const [progreso, setProgreso] = useState<ProgresoUsuario>(cargarProgreso);
   const [idsRutina, setIdsRutina] = useState<string[]>([]);
-  const [movimientoDetalle, setMovimientoDetalle] = useState<Movimiento | null>(null);
   const [idVideoActivo, setIdVideoActivo] = useState<string | null>(null);
   const [secuenciaEntrenamiento, setSecuenciaEntrenamiento] = useState<Movimiento[] | null>(null);
   const [indiceEntrenamientoInicial, setIndiceEntrenamientoInicial] = useState(0);
   const [abrirEnPantallaCompleta, setAbrirEnPantallaCompleta] = useState(false);
   const [claseEntrenamientoIndice, setClaseEntrenamientoIndice] = useState<number | null>(null);
   const [audioActivo, setAudioActivo] = useState(true);
-  const [mensajeEstado, setMensajeEstado] = useState<string | null>(null);
-
-  const selectorArchivosRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     async function cargarCatalogoInicial(): Promise<void> {
@@ -68,9 +75,18 @@ export function App() {
     window.localStorage.setItem(CLAVE_FAVORITOS, JSON.stringify(favoritos));
   }, [favoritos]);
 
+  useEffect(() => {
+    guardarProgreso(progreso);
+  }, [progreso]);
+
   const resumenesClases = useMemo(
     () => clases.map((clase, indice) => ({ clase, resumen: construirResumenClase(clase, indice) })),
     [clases]
+  );
+
+  const planSiguiente = useMemo(
+    () => calcularPlanSiguienteClase(clases, progreso),
+    [clases, progreso]
   );
 
   const claseActual = useMemo(
@@ -125,6 +141,54 @@ export function App() {
     );
   }
 
+  function alternarClaseCompletada(idClase: string): void {
+    setProgreso((actual) => {
+      const clasesActualizadas = { ...actual.clasesCompletadas };
+      if (clasesActualizadas[idClase]) {
+        delete clasesActualizadas[idClase];
+      } else {
+        clasesActualizadas[idClase] = obtenerFechaHoyIso();
+      }
+      return { ...actual, clasesCompletadas: clasesActualizadas };
+    });
+  }
+
+  function marcarClaseCompletada(idClase: string): void {
+    setProgreso((actual) => ({
+      ...actual,
+      clasesCompletadas: {
+        ...actual.clasesCompletadas,
+        [idClase]: obtenerFechaHoyIso(),
+      },
+    }));
+  }
+
+  function alternarEjercicioHecho(idMovimiento: string): void {
+    setProgreso((actual) => {
+      const ejerciciosActualizados = { ...actual.ejerciciosCompletados };
+      if (ejerciciosActualizados[idMovimiento]) {
+        delete ejerciciosActualizados[idMovimiento];
+      } else {
+        ejerciciosActualizados[idMovimiento] = true;
+      }
+      return { ...actual, ejerciciosCompletados: ejerciciosActualizados };
+    });
+  }
+
+  function limpiarEjerciciosDeClase(clase: ClaseYoga): void {
+    setProgreso((actual) => {
+      const ejerciciosActualizados = { ...actual.ejerciciosCompletados };
+      for (const movimiento of clase.movimientos) {
+        delete ejerciciosActualizados[movimiento.id];
+      }
+      return { ...actual, ejerciciosCompletados: ejerciciosActualizados };
+    });
+  }
+
+  function cambiarFrecuencia(frecuenciaDias: FrecuenciaDias): void {
+    setProgreso((actual) => ({ ...actual, frecuenciaDias }));
+  }
+
   function abrirClase(idClase: string): void {
     setClaseSeleccionadaId(idClase);
     setIdVideoActivo(null);
@@ -141,7 +205,6 @@ export function App() {
   }
 
   function activarVideoTarjeta(movimiento: Movimiento): void {
-    // Al abrir un video nuevo, el ejercicio anterior regresa automáticamente a su avatar.
     setIdVideoActivo(movimiento.id);
   }
 
@@ -188,37 +251,26 @@ export function App() {
     setSecuenciaEntrenamiento(movimientosRutina);
   }
 
-  function alternarAudioGlobal(): void {
-    setAudioActivo((actual) => !actual);
-  }
-
   const siguienteClaseIndice =
     claseEntrenamientoIndice !== null && claseEntrenamientoIndice + 1 < resumenesClases.length
       ? claseEntrenamientoIndice + 1
       : null;
 
-  async function manejarCargaLocal(evento: React.ChangeEvent<HTMLInputElement>): Promise<void> {
-    const archivos = evento.target.files;
-    if (!archivos || archivos.length === 0) {
-      return;
-    }
+  const porcentajeCurso =
+    planSiguiente.totalClases > 0
+      ? Math.round((planSiguiente.completadas / planSiguiente.totalClases) * 100)
+      : 0;
 
-    try {
-      const clasesImportadas = await importarArchivosLocales(archivos);
-      if (clasesImportadas.length === 0) {
-        setMensajeEstado("No se encontraron archivos cortes.json válidos en la selección.");
-        return;
-      }
-      setClases(clasesImportadas);
-      setClaseSeleccionadaId(null);
-      setIdsRutina([]);
-      setMensajeEstado(`Cargadas ${clasesImportadas.length} clase(s) locales desde tu equipo.`);
-    } catch {
-      setMensajeEstado("No se pudieron leer los archivos JSON seleccionados.");
-    } finally {
-      evento.target.value = "";
-    }
-  }
+  const entradaSiguiente =
+    planSiguiente.claseIndice !== null ? resumenesClases[planSiguiente.claseIndice] : null;
+
+  const hechosEnClaseActual = claseActual
+    ? claseActual.clase.movimientos.filter((m) => Boolean(progreso.ejerciciosCompletados[m.id])).length
+    : 0;
+
+  const claseActualCompletada = claseActual
+    ? Boolean(progreso.clasesCompletadas[claseActual.clase.id])
+    : false;
 
   return (
     <main className="contenedor">
@@ -227,82 +279,165 @@ export function App() {
           <span className="insignia-marca">Animal Flow · Yoga</span>
           <h1>AnimalYoga</h1>
           <p>
-            Elige una clase para revisar su guía paso a paso. Los videos se cargan solo cuando los
-            abres para que todo funcione al instante.
+            Marca tus clases completadas para llevar tu ritmo cada día o cada 2 días y saber siempre
+            cuál sigue.
           </p>
-        </div>
-
-        <div className="acciones-encabezado">
-          <input
-            ref={selectorArchivosRef}
-            type="file"
-            multiple
-            accept=".json,.mp4,.gif"
-            className="input-oculto"
-            onChange={manejarCargaLocal}
-          />
-          <button
-            type="button"
-            className="boton"
-            onClick={() => selectorArchivosRef.current?.click()}
-          >
-            <FolderUp size={16} />
-            Cargar cortes locales
-          </button>
         </div>
       </header>
 
-      {mensajeEstado && (
-        <section className="aviso-muestra">
-          <strong>{mensajeEstado}</strong>
-        </section>
-      )}
-
       {!claseActual ? (
         <section>
+          <section className="panel-planificador">
+            <div className="planificador-izquierda">
+              <div className="planificador-etiquetas">
+                <span className="badge-calendario">
+                  <Calendar size={13} />
+                  {planSiguiente.etiquetaFecha}
+                </span>
+                <span className="texto-suave-sm">{planSiguiente.detalleUltimaSesion}</span>
+              </div>
+
+              {entradaSiguiente ? (
+                <>
+                  <h2>
+                    Siguiente: {entradaSiguiente.resumen.tituloCorto} ·{" "}
+                    <span>{entradaSiguiente.resumen.enfoquePrincipal}</span>
+                  </h2>
+                  <p className="planificador-meta">
+                    {entradaSiguiente.clase.movimientos.length} ejercicios · ~
+                    {entradaSiguiente.resumen.minutosEstimados} min
+                  </p>
+                </>
+              ) : (
+                <h2>Has completado las {planSiguiente.totalClases} clases del curso</h2>
+              )}
+
+              <div className="progreso-curso-wrap">
+                <div className="progreso-curso-texto">
+                  <strong>
+                    Progreso: {planSiguiente.completadas} de {planSiguiente.totalClases} clases
+                  </strong>
+                  <span>{porcentajeCurso}%</span>
+                </div>
+                <div className="barra-progreso-curso">
+                  <div
+                    className="barra-progreso-curso-relleno"
+                    style={{ width: `${porcentajeCurso}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="planificador-derecha">
+              <div className="selector-ritmo">
+                <span>Tu ritmo:</span>
+                <div className="selector-formato">
+                  <button
+                    type="button"
+                    className={progreso.frecuenciaDias === 1 ? "activo" : ""}
+                    onClick={() => cambiarFrecuencia(1)}
+                  >
+                    Cada día
+                  </button>
+                  <button
+                    type="button"
+                    className={progreso.frecuenciaDias === 2 ? "activo" : ""}
+                    onClick={() => cambiarFrecuencia(2)}
+                  >
+                    Cada 2 días
+                  </button>
+                </div>
+              </div>
+
+              {entradaSiguiente && (
+                <div className="acciones-planificador">
+                  <button
+                    type="button"
+                    className="boton"
+                    onClick={() => abrirClase(entradaSiguiente.clase.id)}
+                  >
+                    Ver {entradaSiguiente.resumen.tituloCorto}
+                    <ArrowRight size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="boton boton-primario"
+                    onClick={() => iniciarEntrenamientoClase(planSiguiente.claseIndice!)}
+                  >
+                    <Play size={15} />
+                    Practicar ahora
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+
           <div className="cabecera-seccion">
-            <h2>Clases disponibles ({resumenesClases.length})</h2>
-            <span>Selecciona una clase para ver la rutina y sus movimientos</span>
+            <h2>Todas las clases ({resumenesClases.length})</h2>
+            <span>Chulea cada clase al terminarla para avanzar en tu calendario</span>
           </div>
 
           <div className="rejilla-clases">
-            {resumenesClases.map(({ clase, resumen }) => (
-              <article
-                key={clase.id}
-                className="tarjeta-clase"
-                onClick={() => abrirClase(clase.id)}
-              >
-                <div className="cabecera-tarjeta-clase">
-                  <span className="numero-clase">{resumen.tituloCorto}</span>
-                  <span className="subtitulo-clase">{resumen.subtituloTecnico}</span>
-                </div>
+            {resumenesClases.map(({ clase, resumen }, indice) => {
+              const fechaHecha = progreso.clasesCompletadas[clase.id];
+              const esSiguiente = planSiguiente.claseIndice === indice;
+              const ejerciciosHechos = clase.movimientos.filter((m) =>
+                Boolean(progreso.ejerciciosCompletados[m.id])
+              ).length;
 
-                <h3 className="enfoque-clase">{resumen.enfoquePrincipal}</h3>
-                <p className="descripcion-clase-corta">{resumen.descripcion}</p>
+              return (
+                <article
+                  key={clase.id}
+                  className={`tarjeta-clase${fechaHecha ? " tarjeta-clase-hecha" : ""}${
+                    esSiguiente ? " tarjeta-clase-siguiente" : ""
+                  }`}
+                  onClick={() => abrirClase(clase.id)}
+                >
+                  <div className="cabecera-tarjeta-clase">
+                    <div className="grupo-badges-clase">
+                      <span className="numero-clase">{resumen.tituloCorto}</span>
+                      {esSiguiente && <span className="badge-siguiente">Siguiente</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className={`boton-chulear${fechaHecha ? " chuleado" : ""}`}
+                      onClick={(evento) => {
+                        evento.stopPropagation();
+                        alternarClaseCompletada(clase.id);
+                      }}
+                    >
+                      {fechaHecha ? <CheckCircle2 size={15} /> : <Circle size={15} />}
+                      {fechaHecha ? `Hecha · ${formatearFechaCorta(fechaHecha)}` : "Chulear"}
+                    </button>
+                  </div>
 
-                <div className="lista-ejemplos-clase">
-                  {resumen.ejemplosDestacados.map((ejemplo, idx) => (
-                    <span key={idx} className="etiqueta-ejemplo">
-                      {ejemplo}
-                    </span>
-                  ))}
-                </div>
+                  <h3 className="enfoque-clase">{resumen.enfoquePrincipal}</h3>
+                  <p className="descripcion-clase-corta">{resumen.descripcion}</p>
 
-                <div className="pie-tarjeta-clase">
-                  <div className="metricas-clase">
-                    <span>
-                      <Layers size={14} /> {clase.movimientos.length} ejercicios
-                    </span>
-                    <span>
-                      <Clock size={14} /> ~{resumen.minutosEstimados} min
+                  <div className="lista-ejemplos-clase">
+                    {resumen.ejemplosDestacados.map((ejemplo, idx) => (
+                      <span key={idx} className="etiqueta-ejemplo">
+                        {ejemplo}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="pie-tarjeta-clase">
+                    <div className="metricas-clase">
+                      <span>
+                        <Layers size={14} /> {ejerciciosHechos}/{clase.movimientos.length}
+                      </span>
+                      <span>
+                        <Clock size={14} /> ~{resumen.minutosEstimados} min
+                      </span>
+                    </div>
+                    <span className="enlace-abrir-clase">
+                      Entrar <ArrowRight size={15} />
                     </span>
                   </div>
-                  <span className="enlace-abrir-clase">
-                    Entrar <ArrowRight size={15} />
-                  </span>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </section>
       ) : (
@@ -310,37 +445,68 @@ export function App() {
           <div className="barra-navegacion-clase">
             <button type="button" className="boton" onClick={volverAClases}>
               <ArrowLeft size={16} />
-              Volver a las clases
+              Todas las clases
             </button>
-            <button
-              type="button"
-              className="boton boton-primario"
-              onClick={() =>
-                iniciarEntrenamientoClase(claseActual.resumen.numeroClase - 1)
-              }
-            >
-              <Play size={16} />
-              Practicar {claseActual.resumen.tituloCorto} ({claseActual.clase.movimientos.length})
-            </button>
+
+            <div className="acciones-encabezado">
+              <button
+                type="button"
+                className={`boton${claseActualCompletada ? " boton-secundario" : ""}`}
+                onClick={() => alternarClaseCompletada(claseActual.clase.id)}
+              >
+                {claseActualCompletada ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                {claseActualCompletada ? "Clase completada" : "Marcar clase hecha"}
+              </button>
+              <button
+                type="button"
+                className="boton boton-primario"
+                onClick={() =>
+                  iniciarEntrenamientoClase(claseActual.resumen.numeroClase - 1)
+                }
+              >
+                <Play size={16} />
+                Practicar {claseActual.resumen.tituloCorto}
+              </button>
+            </div>
           </div>
 
           <section className="resumen-clase-hero">
             <div className="resumen-clase-etiquetas">
               <span className="numero-clase">{claseActual.resumen.tituloCorto}</span>
-              <span className="subtitulo-clase">{claseActual.resumen.subtituloTecnico}</span>
               <span className="metrica-hero">
-                <Layers size={14} /> {claseActual.clase.movimientos.length} movimientos
+                <Layers size={14} /> {hechosEnClaseActual} de {claseActual.clase.movimientos.length}{" "}
+                chuleados
               </span>
               <span className="metrica-hero">
                 <Clock size={14} /> ~{claseActual.resumen.minutosEstimados} min
               </span>
+              {hechosEnClaseActual > 0 && (
+                <button
+                  type="button"
+                  className="boton-texto-suave"
+                  onClick={() => limpiarEjerciciosDeClase(claseActual.clase)}
+                >
+                  <RotateCcw size={13} />
+                  Reiniciar chuleos
+                </button>
+              )}
             </div>
             <h2>{claseActual.resumen.enfoquePrincipal}</h2>
             <p>{claseActual.resumen.descripcion}</p>
-            <div className="guia-pasos-clase">
-              <span>1. Revisa el orden de los movimientos con sus avatares y claves técnicas.</span>
-              <span>2. Pulsa "Ver video" en cualquier ejercicio si quieres cargar el clip MP4.</span>
-              <span>3. Usa "Practicar" para seguir el temporizador guiado de toda la clase.</span>
+
+            <div className="barra-progreso-curso">
+              <div
+                className="barra-progreso-curso-relleno"
+                style={{
+                  width: `${
+                    claseActual.clase.movimientos.length > 0
+                      ? Math.round(
+                          (hechosEnClaseActual / claseActual.clase.movimientos.length) * 100
+                        )
+                      : 0
+                  }%`,
+                }}
+              />
             </div>
           </section>
 
@@ -360,10 +526,10 @@ export function App() {
               <button
                 type="button"
                 className={`boton${audioActivo ? " activo-rutina" : ""}`}
-                onClick={alternarAudioGlobal}
+                onClick={() => setAudioActivo((actual) => !actual)}
               >
                 {audioActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                {audioActivo ? "Voz original activa" : "Voz original apagada"}
+                {audioActivo ? "Voz original activa" : "Voz silenciada"}
               </button>
               <button
                 type="button"
@@ -371,7 +537,7 @@ export function App() {
                 onClick={() => setSoloFavoritos((estado) => !estado)}
               >
                 <Heart size={15} fill={soloFavoritos ? "currentColor" : "none"} />
-                Solo favoritos
+                Favoritos
               </button>
             </div>
           </section>
@@ -388,11 +554,13 @@ export function App() {
                   movimiento={movimiento}
                   mostrarVideo={idVideoActivo === movimiento.id}
                   audioActivo={audioActivo}
+                  estaHecho={Boolean(progreso.ejerciciosCompletados[movimiento.id])}
                   esFavorito={favoritos.includes(movimiento.id)}
                   estaEnRutina={idsRutina.includes(movimiento.id)}
                   alActivarVideo={activarVideoTarjeta}
                   alOcultarVideo={ocultarVideoTarjeta}
-                  alAlternarAudio={alternarAudioGlobal}
+                  alAlternarAudio={() => setAudioActivo((actual) => !actual)}
+                  alAlternarHecho={alternarEjercicioHecho}
                   alAlternarFavorito={alternarFavorito}
                   alAlternarRutina={alternarEnRutina}
                   alAmpliarEjercicio={ampliarEjercicioDeClase}
@@ -431,13 +599,6 @@ export function App() {
         </aside>
       )}
 
-      {movimientoDetalle && (
-        <ModalDetalle
-          movimiento={movimientoDetalle}
-          alCerrar={() => setMovimientoDetalle(null)}
-        />
-      )}
-
       {secuenciaEntrenamiento && secuenciaEntrenamiento.length > 0 && (
         <ModalEntrenamiento
           secuencia={secuenciaEntrenamiento}
@@ -457,7 +618,15 @@ export function App() {
           }
           alSiguienteClase={
             siguienteClaseIndice !== null
-              ? () => iniciarEntrenamientoClase(siguienteClaseIndice, 0, true)
+              ? () => {
+                  if (claseEntrenamientoIndice !== null) {
+                    const actual = resumenesClases[claseEntrenamientoIndice];
+                    if (actual) {
+                      marcarClaseCompletada(actual.clase.id);
+                    }
+                  }
+                  iniciarEntrenamientoClase(siguienteClaseIndice, 0, true);
+                }
               : undefined
           }
           alCerrar={() => {

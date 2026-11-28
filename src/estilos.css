@@ -960,3 +960,240 @@ select {
   opacity: 0.38;
   cursor: not-allowed;
 }
+
+.panel-planificador {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 22px;
+  margin-bottom: 26px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(17, 24, 39, 0.98), rgba(22, 34, 56, 0.95));
+  border: 1px solid var(--borde-activo);
+}
+
+.planificador-izquierda {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.planificador-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge-calendario {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--acento-suave);
+  border: 1px solid var(--borde-activo);
+  color: var(--acento);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.texto-suave-sm {
+  font-size: 12.5px;
+  color: var(--texto-secundario);
+}
+
+.planificador-izquierda h2 {
+  font-size: clamp(19px, 3vw, 24px);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.planificador-izquierda h2 span {
+  color: var(--texto-secundario);
+  font-weight: 500;
+}
+
+.planificador-meta {
+  font-size: 13.5px;
+  color: var(--texto-secundario);
+}
+
+.progreso-curso-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 460px;
+}
+
+.progreso-curso-texto {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--texto-secundario);
+}
+
+.progreso-curso-texto strong {
+  color: var(--texto);
+}
+
+.barra-progreso-curso {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.barra-progreso-curso-relleno {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--verde), var(--acento));
+  transition: width 0.25s ease;
+}
+
+.planificador-derecha {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.selector-ritmo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--texto-secundario);
+}
+
+.acciones-planificador {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.grupo-badges-clase {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge-siguiente {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--acento);
+  color: #0b1120;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.tarjeta-clase-siguiente {
+  border-color: var(--borde-activo);
+}
+
+.tarjeta-clase-hecha {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(16, 40, 35, 0.35));
+}
+
+.tarjeta-hecha {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.boton-chulear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--borde);
+  background: rgba(15, 23, 42, 0.8);
+  color: var(--texto-secundario);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.boton-chulear:hover {
+  border-color: rgba(52, 211, 153, 0.5);
+  color: var(--texto);
+}
+
+.boton-chulear.chuleado {
+  background: var(--verde-suave);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: var(--verde);
+}
+
+.boton-texto-suave {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--texto-suave);
+  font-size: 12px;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.boton-texto-suave:hover {
+  color: var(--texto);
+}
+
+@media (max-width: 640px) {
+  .contenedor {
+    padding: 18px 14px 110px;
+  }
+
+  .panel-planificador {
+    padding: 16px;
+  }
+
+  .planificador-derecha {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .selector-ritmo {
+    justify-content: space-between;
+  }
+
+  .acciones-planificador {
+    width: 100%;
+  }
+
+  .acciones-planificador .boton {
+    flex: 1 1 140px;
+  }
+
+  .rejilla-clases,
+  .rejilla-movimientos {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .barra-navegacion-clase {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .barra-navegacion-clase .acciones-encabezado {
+    width: 100%;
+  }
+
+  .barra-navegacion-clase .acciones-encabezado .boton {
+    flex: 1 1 140px;
+  }
+
+  .cabecera-tarjeta-clase {
+    flex-wrap: wrap;
+  }
+}
