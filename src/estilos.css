@@ -1656,3 +1656,118 @@ select {
   transform: scale(1.06);
   transition: color 0.15s ease, transform 0.15s ease;
 }
+
+.pantalla-acceso {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.tarjeta-acceso {
+  width: 100%;
+  max-width: 390px;
+  padding: 28px 24px;
+  border-radius: 18px;
+  border: 1px solid var(--borde);
+  background: var(--fondo-superficie);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.icono-acceso {
+  width: 52px;
+  height: 52px;
+  margin-top: 4px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--acento-suave);
+  border: 1px solid var(--borde-activo);
+  color: var(--acento);
+}
+
+.tarjeta-acceso h1 {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.subtitulo-acceso {
+  font-size: 14px;
+  color: var(--texto-secundario);
+  margin-bottom: 4px;
+}
+
+.formulario-acceso {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.campo-clave-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.input-clave {
+  width: 100%;
+  padding: 11px 42px 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--borde);
+  background: var(--fondo);
+  color: var(--texto);
+  font-size: 15px;
+  font-family: inherit;
+}
+
+.input-clave:focus {
+  outline: none;
+  border-color: var(--borde-activo);
+}
+
+.boton-ojo-clave {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--texto-secundario);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.boton-ojo-clave:hover {
+  color: var(--texto);
+}
+
+.error-acceso {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f87171;
+  text-align: left;
+}
+
+.boton-ingresar {
+  width: 100%;
+  justify-content: center;
+  padding: 11px 16px;
+}
+
+.nota-acceso {
+  font-size: 12px;
+  color: var(--texto-suave);
+  margin-top: 2px;
+}
