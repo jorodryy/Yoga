@@ -262,11 +262,6 @@ export function App() {
     setSecuenciaEntrenamiento(movimientosRutina);
   }
 
-  const siguienteClaseIndice =
-    claseEntrenamientoIndice !== null && claseEntrenamientoIndice + 1 < resumenesClases.length
-      ? claseEntrenamientoIndice + 1
-      : null;
-
   const porcentajeCurso =
     planSiguiente.totalClases > 0
       ? Math.round((planSiguiente.completadas / planSiguiente.totalClases) * 100)
@@ -630,11 +625,6 @@ export function App() {
               ? resumenesClases[claseEntrenamientoIndice]?.resumen.tituloCorto
               : "Rutina personalizada"
           }
-          tituloSiguienteClase={
-            siguienteClaseIndice !== null
-              ? resumenesClases[siguienteClaseIndice]?.resumen.tituloCorto
-              : null
-          }
           alCompletarClase={
             claseEntrenamientoIndice !== null
               ? () => {
@@ -643,11 +633,6 @@ export function App() {
                     marcarClaseCompletada(actual.clase.id);
                   }
                 }
-              : undefined
-          }
-          alSiguienteClase={
-            siguienteClaseIndice !== null
-              ? () => iniciarEntrenamientoClase(siguienteClaseIndice, 0, true)
               : undefined
           }
           alCerrar={() => {

@@ -51,8 +51,6 @@ interface PropiedadesEntrenamiento {
   audioActivo: boolean;
   alCambiarAudio: (activo: boolean) => void;
   tituloClase?: string;
-  tituloSiguienteClase?: string | null;
-  alSiguienteClase?: () => void;
   alCompletarClase?: () => void;
   alCerrar: () => void;
 }
@@ -71,8 +69,6 @@ export function ModalEntrenamiento({
   audioActivo,
   alCambiarAudio,
   tituloClase,
-  tituloSiguienteClase,
-  alSiguienteClase,
   alCompletarClase,
   alCerrar,
 }: PropiedadesEntrenamiento) {
@@ -374,13 +370,6 @@ export function ModalEntrenamiento({
         if (alCompletarClase) {
           alCompletarClase();
         }
-        if (alSiguienteClase) {
-          if (audioActivo) {
-            tocarTonoInicio();
-          }
-          alSiguienteClase();
-          return 0;
-        }
         setSesionFinalizada(true);
         setActivo(false);
         return 0;
@@ -399,7 +388,6 @@ export function ModalEntrenamiento({
     secuencia,
     sesionFinalizada,
     alCompletarClase,
-    alSiguienteClase,
   ]);
 
   const progreso = duracionTotal > 0 ? Math.min(1, segundosRestantes / duracionTotal) : 0;
@@ -447,12 +435,15 @@ export function ModalEntrenamiento({
       setIndiceActual((actual) => actual + 1);
       return;
     }
+    if (sesionFinalizada) {
+      return;
+    }
+    detenerMusicaMeditacion();
     if (alCompletarClase) {
       alCompletarClase();
     }
-    if (alSiguienteClase) {
-      alSiguienteClase();
-    }
+    setSesionFinalizada(true);
+    setActivo(false);
   }
 
   function reiniciarMovimiento(): void {
@@ -628,12 +619,7 @@ export function ModalEntrenamiento({
             <RotateCcw size={15} />
             Repetir
           </button>
-          {alSiguienteClase && tituloSiguienteClase && (
-            <button type="button" className="boton boton-primario" onClick={alSiguienteClase}>
-              {tituloSiguienteClase} <ArrowRight size={15} />
-            </button>
-          )}
-          <button type="button" className="boton" onClick={cerrarModal}>
+          <button type="button" className="boton boton-primario" onClick={cerrarModal}>
             Cerrar
           </button>
         </div>
@@ -808,7 +794,7 @@ export function ModalEntrenamiento({
                 type="button"
                 className="pildora-video"
                 onClick={irSiguiente}
-                disabled={indiceActual === secuencia.length - 1 && !alSiguienteClase}
+                disabled={indiceActual === secuencia.length - 1}
               >
                 Siguiente
                 <SkipForward size={15} />
@@ -816,15 +802,6 @@ export function ModalEntrenamiento({
               <button type="button" className="pildora-video" onClick={reiniciarMovimiento}>
                 <RotateCcw size={15} />
               </button>
-              {alSiguienteClase && tituloSiguienteClase && (
-                <button
-                  type="button"
-                  className="pildora-video pildora-video-acento"
-                  onClick={alSiguienteClase}
-                >
-                  {tituloSiguienteClase} <ArrowRight size={14} />
-                </button>
-              )}
             </div>
 
             <div className="guia-teclado">
@@ -1016,7 +993,7 @@ export function ModalEntrenamiento({
                 type="button"
                 className="boton"
                 onClick={irSiguiente}
-                disabled={indiceActual === secuencia.length - 1 && !alSiguienteClase}
+                disabled={indiceActual === secuencia.length - 1}
               >
                 Siguiente
                 <SkipForward size={16} />
@@ -1036,16 +1013,6 @@ export function ModalEntrenamiento({
               Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar descanso · R: Repetir · F:
               Pantalla completa · V: 0.75x
             </div>
-
-            {alSiguienteClase && tituloSiguienteClase && (
-              <button
-                type="button"
-                className="boton boton-secundario"
-                onClick={alSiguienteClase}
-              >
-                Continuar con {tituloSiguienteClase} <ArrowRight size={15} />
-              </button>
-            )}
           </div>
         </div>
       )}
