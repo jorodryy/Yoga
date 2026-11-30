@@ -1,6 +1,12 @@
-import { Flame, Footprints, RefreshCw, Sparkles, Wind } from "lucide-react";
+import { Flame, Footprints, Moon, RefreshCw, Sparkles, Wind } from "lucide-react";
 
-type CategoriaMovimiento = "animal" | "piernas" | "torsion" | "estiramiento" | "movilidad";
+type CategoriaMovimiento =
+  | "animal"
+  | "piernas"
+  | "torsion"
+  | "estiramiento"
+  | "movilidad"
+  | "meditacion";
 
 interface ConfiguracionCategoria {
   etiqueta: string;
@@ -34,11 +40,19 @@ const CONFIG_CATEGORIA: Record<CategoriaMovimiento, ConfiguracionCategoria> = {
     claseColor: "avatar-movilidad",
     trazo: "#2dd4bf",
   },
+  meditacion: {
+    etiqueta: "Meditación",
+    claseColor: "avatar-meditacion",
+    trazo: "#c084fc",
+  },
 };
 
 export function detectarCategoriaMovimiento(nombre: string, instruccion: string): CategoriaMovimiento {
   const texto = `${nombre} ${instruccion}`.toLowerCase();
 
+  if (/(savasana|meditaci|relajaci.*final)/.test(texto)) {
+    return "meditacion";
+  }
   if (/(bestia|beast|crab|animal|plancha|cuadru|lagarto|flexion.*pecho|lagartija|salto|mesa)/.test(texto)) {
     return "animal";
   }
@@ -119,6 +133,23 @@ function SiluetaPose({ categoria, trazo }: { categoria: CategoriaMovimiento; tra
     );
   }
 
+  if (categoria === "meditacion") {
+    return (
+      <svg viewBox="0 0 120 72" width="96" height="58" fill="none" aria-hidden="true">
+        <circle cx="60" cy="36" r="28" stroke={trazo} strokeOpacity="0.22" strokeWidth="1.5" strokeDasharray="3 4" />
+        <circle cx="60" cy="36" r="20" stroke={trazo} strokeOpacity="0.34" strokeWidth="1.5" />
+        <circle cx="60" cy="21" r="6" stroke={trazo} strokeWidth="2.8" />
+        <path
+          d="M60 28 L60 44 M44 42 Q60 32 76 42 M40 53 Q60 47 80 53 M40 53 Q50 58 60 54 Q70 58 80 53"
+          stroke={trazo}
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg viewBox="0 0 120 72" width="96" height="58" fill="none" aria-hidden="true">
       <circle cx="60" cy="16" r="7" stroke={trazo} strokeWidth="3" />
@@ -139,6 +170,7 @@ export function IconoCategoria({ categoria }: { categoria: CategoriaMovimiento }
   if (categoria === "piernas") return <Footprints size={13} />;
   if (categoria === "torsion") return <RefreshCw size={13} />;
   if (categoria === "estiramiento") return <Sparkles size={13} />;
+  if (categoria === "meditacion") return <Moon size={13} />;
   return <Wind size={13} />;
 }
 

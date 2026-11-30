@@ -18,6 +18,7 @@ import {
 import type { CatalogoClases, ClaseYoga, Movimiento } from "./tipos";
 import { construirResumenClase } from "./utilidades/resumenClase";
 import {
+  asignarClaseADia,
   calcularPlanSiguienteClase,
   cargarProgreso,
   formatearFechaCorta,
@@ -193,6 +194,10 @@ export function App() {
 
   function cambiarFrecuencia(frecuenciaDias: FrecuenciaDias): void {
     setProgreso((actual) => ({ ...actual, frecuenciaDias }));
+  }
+
+  function asignarClaseDia(fechaIso: string, idClase: string | null): void {
+    setProgreso((actual) => asignarClaseADia(actual, fechaIso, idClase));
   }
 
   function abrirClase(idClase: string): void {
@@ -382,6 +387,8 @@ export function App() {
             clases={clases}
             progreso={progreso}
             alAbrirClase={abrirClase}
+            alIniciarClase={(indiceClase) => iniciarEntrenamientoClase(indiceClase)}
+            alAsignarClaseDia={asignarClaseDia}
           />
 
           <div className="cabecera-seccion">

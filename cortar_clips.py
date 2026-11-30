@@ -15,10 +15,10 @@ CARPETA_CLIPS_DEFECTO = Path("/Volumes/Mi T5/YogaJR/clips")
 EXTENSIONES_VIDEO = {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm"}
 
 ANCHO_CLIP_PX = 480
-FPS_CLIP = 15
+FPS_CLIP = 12
 DURACION_MIN_OBJETIVO_SEG = 8.0
-DURACION_MAX_OBJETIVO_SEG = 12.0
-DURACION_DEFECTO_SEG = 10.0
+DURACION_MAX_OBJETIVO_SEG = 30.0
+DURACION_DEFECTO_SEG = 30.0
 ALTO_BARRA_EXTERNA_PX = 48
 ALTO_BARRA_SUPERPUESTA_PX = 44
 
@@ -109,11 +109,11 @@ def localizar_video_clase(carpeta_videos: Path, nombre_clase: str) -> Path | Non
 def calcular_ventana_recorte(inicio_seg: float, fin_seg: float, duracion_max: float) -> tuple[float, float]:
     duracion_original = fin_seg - inicio_seg
     if duracion_original <= duracion_max:
-        return inicio_seg, duracion_original
+        return round(inicio_seg, 2), round(duracion_original, 2)
 
-    # Desplaza ligeramente el centro hacia adelante para evitar segundos residuales de preparación.
-    centro = inicio_seg + (duracion_original * 0.58)
-    inicio_recorte = max(inicio_seg, min(centro - (duracion_max / 2.0), fin_seg - duracion_max))
+    # Desplaza ligeramente el arranque para omitir la preparación inicial sin perder el ciclo completo.
+    desplazamiento = min(5.0, (duracion_original - duracion_max) * 0.2)
+    inicio_recorte = inicio_seg + desplazamiento
     duracion_recorte = min(duracion_max, fin_seg - inicio_recorte)
     return round(inicio_recorte, 2), round(duracion_recorte, 2)
 
@@ -213,7 +213,7 @@ def exportar_mp4(
         "-preset",
         "medium",
         "-crf",
-        "24",
+        "26",
         "-pix_fmt",
         "yuv420p",
         *argumentos_audio,
@@ -344,7 +344,7 @@ def leer_argumentos() -> argparse.Namespace:
         "--duracion-max",
         type=float,
         default=DURACION_DEFECTO_SEG,
-        help="Duración máxima en segundos por clip (entre 8 y 12).",
+        help="Duración máxima en segundos por clip (entre 8 y 30).",
     )
     analizador.add_argument(
         "--estilo-barra",

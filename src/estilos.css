@@ -745,6 +745,10 @@ select {
   background: radial-gradient(circle at 50% 35%, rgba(45, 212, 191, 0.16), #0b1120 75%);
 }
 
+.avatar-meditacion {
+  background: radial-gradient(circle at 50% 35%, rgba(192, 132, 252, 0.2), #0b1120 76%);
+}
+
 .avatar-etiqueta {
   display: inline-flex;
   align-items: center;
@@ -1345,26 +1349,15 @@ select {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 10px;
   border-radius: 12px;
   border: 1px solid var(--borde);
   background: var(--fondo);
   color: var(--texto);
   text-align: left;
-  cursor: pointer;
-  min-height: 84px;
-  transition: border-color 0.15s ease, transform 0.15s ease;
-}
-
-.celda-dia:disabled {
-  cursor: default;
-  opacity: 0.8;
-}
-
-.celda-dia:not(:disabled):hover {
-  transform: translateY(-2px);
-  border-color: rgba(248, 250, 252, 0.3);
+  min-height: 124px;
+  transition: border-color 0.15s ease;
 }
 
 .celda-dia.dia-hoy {
@@ -1379,6 +1372,77 @@ select {
 
 .celda-dia.dia-programado {
   background: linear-gradient(180deg, rgba(250, 204, 21, 0.09), rgba(9, 13, 22, 0.95));
+}
+
+.boton-estado-dia {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.boton-estado-dia:hover {
+  text-decoration: underline;
+}
+
+.controles-dia {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.selector-clase-dia {
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--borde);
+  background: var(--fondo-superficie);
+  color: var(--texto);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.selector-clase-dia:focus {
+  outline: none;
+  border-color: var(--borde-activo);
+}
+
+.boton-empezar-dia {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: var(--acento-suave);
+  color: var(--acento);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.boton-empezar-dia:hover:not(:disabled) {
+  background: var(--acento);
+  color: #0b1120;
+}
+
+.boton-empezar-dia:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .cabecera-dia {
@@ -1471,12 +1535,124 @@ select {
   color: #cbd5e1;
 }
 
+@media (max-width: 1024px) {
+  .rejilla-semana {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 768px) {
   .guia-teclado {
     display: none;
   }
+}
 
+@media (max-width: 640px) {
   .rejilla-semana {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.vista-meditacion {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 42%, rgba(192, 132, 252, 0.2), #090d16 74%);
+  color: #f8fafc;
+}
+
+.vista-meditacion strong {
+  font-size: clamp(18px, 3vw, 24px);
+  color: #f5f3ff;
+}
+
+.vista-meditacion span {
+  font-size: 14px;
+  color: #ddd6fe;
+}
+
+.estado-audio-meditacion {
+  font-size: 12px;
+  color: #c4b5fd;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(192, 132, 252, 0.14);
+  border: 1px solid rgba(192, 132, 252, 0.3);
+}
+
+.halo-respiracion {
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(192, 132, 252, 0.34), rgba(167, 139, 250, 0.08));
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  color: #e9d5ff;
+  box-shadow: 0 0 36px rgba(192, 132, 252, 0.25);
+}
+
+.halo-respiracion.halo-activo {
+  animation: respirarMeditacion 8s ease-in-out infinite;
+}
+
+@keyframes respirarMeditacion {
+  0%,
+  100% {
+    transform: scale(0.92);
+    box-shadow: 0 0 24px rgba(192, 132, 252, 0.22);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 54px rgba(192, 132, 252, 0.45);
+  }
+}
+
+.capa-sesion-finalizada {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 13, 22, 0.9);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  z-index: 9;
+}
+
+.titulo-sesion-finalizada {
+  font-size: clamp(22px, 4vw, 30px);
+  color: #f8fafc;
+}
+
+.subtitulo-sesion-finalizada {
+  font-size: 14px;
+  color: #cbd5e1;
+  max-width: 380px;
+}
+
+.acciones-sesion-finalizada {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.reloj-cuenta-final {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.65);
+  transform: scale(1.06);
+  transition: color 0.15s ease, transform 0.15s ease;
 }

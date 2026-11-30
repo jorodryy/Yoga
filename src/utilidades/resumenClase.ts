@@ -26,12 +26,15 @@ export function construirResumenClase(clase: ClaseYoga, indiceCero: number): Res
   let segundosTotales = 0;
 
   for (const movimiento of clase.movimientos) {
+    segundosTotales += obtenerDuracionRealSegundos(movimiento);
+    if (movimiento.es_meditacion) {
+      continue;
+    }
     const categoria = detectarCategoriaMovimiento(
       movimiento.nombre_movimiento,
       movimiento.instruccion_corta
     );
     conteoCategorias[categoria] = (conteoCategorias[categoria] ?? 0) + 1;
-    segundosTotales += obtenerDuracionRealSegundos(movimiento);
   }
 
   const categoriasOrdenadas = Object.entries(conteoCategorias).sort((a, b) => b[1] - a[1]);

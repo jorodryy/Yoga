@@ -109,6 +109,10 @@ export function TarjetaMovimiento({
       <div
         className="visor-media"
         onClick={() => {
+          if (movimiento.es_meditacion) {
+            alAmpliarEjercicio(movimiento);
+            return;
+          }
           if (!mostrarVideo) {
             alActivarVideo(movimiento);
           }
@@ -141,18 +145,33 @@ export function TarjetaMovimiento({
           </>
         )}
 
-        {tieneClip && !mostrarVideo && (
+        {movimiento.es_meditacion ? (
           <button
             type="button"
             className="boton-ver-video"
             onClick={(evento) => {
               evento.stopPropagation();
-              alActivarVideo(movimiento);
+              alAmpliarEjercicio(movimiento);
             }}
           >
             <Play size={13} />
-            Ver video
+            Iniciar meditación
           </button>
+        ) : (
+          tieneClip &&
+          !mostrarVideo && (
+            <button
+              type="button"
+              className="boton-ver-video"
+              onClick={(evento) => {
+                evento.stopPropagation();
+                alActivarVideo(movimiento);
+              }}
+            >
+              <Play size={13} />
+              Ver video
+            </button>
+          )
         )}
 
         {mostrarVideo && (

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  CheckCircle2,
   Film,
   Fullscreen,
   Gauge,
   Minimize2,
   Minus,
+  Moon,
   Pause,
   Play,
   Plus,
@@ -29,7 +31,14 @@ import {
   salirPantallaCompleta,
 } from "../utilidades/pantallaCompleta";
 import {
+  ajustarVolumenMusicaMeditacion,
+  anunciarConteoRegresivo,
+  detenerMusicaMeditacion,
+  detenerVozConteo,
+  iniciarMusicaMeditacion,
+  pausarMusicaMeditacion,
   solicitarPantallaActiva,
+  tocarGongCierre,
   tocarTonoCuentaRegresiva,
   tocarTonoDescanso,
   tocarTonoInicio,
@@ -51,6 +60,9 @@ interface PropiedadesEntrenamiento {
 const RADIO_CIRCULO = 58;
 const CIRCUNFERENCIA = 2 * Math.PI * RADIO_CIRCULO;
 const AJUSTE_TIEMPO_SEG = 10;
+const URL_AUDIO_MEDITACION = `${import.meta.env.BASE_URL}datos/audio/meditacion.mp3`;
+const VOLUMEN_MEDITACION_NORMAL = 0.85;
+const VOLUMEN_MEDITACION_CONTEO = 0.22;
 
 export function ModalEntrenamiento({
   secuencia,
@@ -75,12 +87,14 @@ export function ModalEntrenamiento({
   const contenedorRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const yaAnuncioVozRef = useRef(false);
+  const ultimoAnuncioRef = useRef("");
   const toqueInicioXRef = useRef<number | null>(null);
   const fueDeslizamientoRef = useRef(false);
 
   const movimientoActual = secuencia[indiceActual] ?? secuencia[0];
   const movimientoSiguiente =
     indiceActual < secuencia.length - 1 ? secuencia[indiceActual + 1] : null;
+  const esMeditacionActual = Boolean(movimientoActual.es_meditacion);
   const duracionEjercicio = obtenerDuracionRealSegundos(movimientoActual);
   const duracionTotal = enDescanso ? duracionDescansoTotal : duracionEjercicio;
   const etiquetaReps = obtenerEtiquetaRepeticiones(movimientoActual);
@@ -88,10 +102,19 @@ export function ModalEntrenamiento({
     ? obtenerEtiquetaRepeticiones(movimientoSiguiente)
     : null;
   const [segundosRestantes, setSegundosRestantes] = useState(duracionEjercicio);
+  const enAtenuacionMeditacion = esMeditacionActual && segundosRestantes <= 10;
+  const enCuentaFinalVisual =
+    !enDescanso &&
+    !sesionFinalizada &&
+    segundosRestantes >= 1 &&
+    segundosRestantes <= (esMeditacionActual ? 9 : 5);
 
   useEffect(() => {
     const indiceValido = Math.min(Math.max(0, indiceInicial), secuencia.length - 1);
     yaAnuncioVozRef.current = false;
+    ultimoAnuncioRef.current = "";
+    detenerMusicaMeditacion();
+    detenerVozConteo();
     setIndiceActual(indiceValido);
     setEnDescanso(false);
     setDuracionDescansoTotal(0);
@@ -102,10 +125,66 @@ export function ModalEntrenamiento({
 
   useEffect(() => {
     yaAnuncioVozRef.current = false;
+    ultimoAnuncioRef.current = "";
+    detenerMusicaMeditacion();
+    detenerVozConteo();
+    setAudioBloqueado(false);
     setEnDescanso(false);
     setDuracionDescansoTotal(0);
     setSegundosRestantes(obtenerDuracionRealSegundos(movimientoActual));
   }, [indiceActual, movimientoActual]);
+
+  useEffect(() => {
+    if (!activo || !audioActivo || sesionFinalizada) {
+      detenerVozConteo();
+    }
+  }, [activo, audioActivo, sesionFinalizada]);
+
+  useEffect(() => {
+    if (!esMeditacionActual || enDescanso || sesionFinalizada) {
+      detenerMusicaMeditacion();
+      return;
+    }
+    if (!activo || !audioActivo) {
+      pausarMusicaMeditacion();
+      return;
+    }
+    let cancelado = false;
+    iniciarMusicaMeditacion(
+      URL_AUDIO_MEDITACION,
+      enAtenuacionMeditacion ? VOLUMEN_MEDITACION_CONTEO : VOLUMEN_MEDITACION_NORMAL
+    ).then((reprodujo) => {
+      if (!cancelado) {
+        setAudioBloqueado(!reprodujo);
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [esMeditacionActual, activo, audioActivo, enDescanso, sesionFinalizada]);
+
+  useEffect(() => {
+    if (!esMeditacionActual || !activo || !audioActivo || enDescanso || sesionFinalizada) {
+      return;
+    }
+    ajustarVolumenMusicaMeditacion(
+      enAtenuacionMeditacion ? VOLUMEN_MEDITACION_CONTEO : VOLUMEN_MEDITACION_NORMAL
+    );
+  }, [
+    esMeditacionActual,
+    activo,
+    audioActivo,
+    enDescanso,
+    sesionFinalizada,
+    enAtenuacionMeditacion,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      detenerMusicaMeditacion();
+      detenerVozConteo();
+    };
+  }, []);
 
   // Mantiene la pantalla encendida en móvil y computador mientras la sesión está activa.
   useEffect(() => {
@@ -185,6 +264,14 @@ export function ModalEntrenamiento({
   }
 
   function desbloquearSonido(): void {
+    if (esMeditacionActual) {
+      alCambiarAudio(true);
+      iniciarMusicaMeditacion(
+        URL_AUDIO_MEDITACION,
+        enAtenuacionMeditacion ? VOLUMEN_MEDITACION_CONTEO : VOLUMEN_MEDITACION_NORMAL
+      ).then((reprodujo) => setAudioBloqueado(!reprodujo));
+      return;
+    }
     const video = videoRef.current;
     if (!video) {
       return;
@@ -220,9 +307,30 @@ export function ModalEntrenamiento({
     const temporizador = window.setInterval(() => {
       setSegundosRestantes((previo) => {
         const siguienteSegundo = previo - 1;
-        if (audioActivo && siguienteSegundo >= 1 && siguienteSegundo <= 3) {
-          tocarTonoCuentaRegresiva();
+
+        if (audioActivo) {
+          if (enDescanso && siguienteSegundo >= 1 && siguienteSegundo <= 3) {
+            tocarTonoCuentaRegresiva();
+          } else if (!enDescanso && esMeditacionActual) {
+            if (siguienteSegundo === 10) {
+              ajustarVolumenMusicaMeditacion(VOLUMEN_MEDITACION_CONTEO);
+            }
+            if (siguienteSegundo >= 1 && siguienteSegundo <= 9) {
+              const clave = `${indiceActual}-med-${siguienteSegundo}`;
+              if (ultimoAnuncioRef.current !== clave) {
+                ultimoAnuncioRef.current = clave;
+                anunciarConteoRegresivo(siguienteSegundo, true);
+              }
+            }
+          } else if (!enDescanso && !esMeditacionActual && siguienteSegundo >= 1 && siguienteSegundo <= 5) {
+            const clave = `${indiceActual}-ej-${siguienteSegundo}`;
+            if (ultimoAnuncioRef.current !== clave) {
+              ultimoAnuncioRef.current = clave;
+              anunciarConteoRegresivo(siguienteSegundo, false);
+            }
+          }
         }
+
         if (previo > 1) {
           return siguienteSegundo;
         }
@@ -237,6 +345,18 @@ export function ModalEntrenamiento({
             setIndiceActual(siguienteIndice);
             return obtenerDuracionRealSegundos(secuencia[siguienteIndice]);
           }
+          return 0;
+        }
+        if (esMeditacionActual) {
+          detenerMusicaMeditacion();
+          if (audioActivo) {
+            tocarGongCierre();
+          }
+          if (alCompletarClase) {
+            alCompletarClase();
+          }
+          setSesionFinalizada(true);
+          setActivo(false);
           return 0;
         }
         if (movimientoSiguiente) {
@@ -272,6 +392,7 @@ export function ModalEntrenamiento({
     activo,
     audioActivo,
     enDescanso,
+    esMeditacionActual,
     indiceActual,
     movimientoActual,
     movimientoSiguiente,
@@ -285,6 +406,7 @@ export function ModalEntrenamiento({
   const desplazamiento = CIRCUNFERENCIA * (1 - progreso);
 
   function ajustarTiempo(deltaSeg: number): void {
+    ultimoAnuncioRef.current = "";
     setSegundosRestantes((actual) => Math.max(3, actual + deltaSeg));
   }
 
@@ -293,6 +415,8 @@ export function ModalEntrenamiento({
   }
 
   function irAnterior(): void {
+    ultimoAnuncioRef.current = "";
+    detenerVozConteo();
     if (enDescanso) {
       setEnDescanso(false);
       setDuracionDescansoTotal(0);
@@ -307,6 +431,8 @@ export function ModalEntrenamiento({
   }
 
   function irSiguiente(): void {
+    ultimoAnuncioRef.current = "";
+    detenerVozConteo();
     if (enDescanso && movimientoSiguiente) {
       setEnDescanso(false);
       setDuracionDescansoTotal(0);
@@ -331,11 +457,20 @@ export function ModalEntrenamiento({
 
   function reiniciarMovimiento(): void {
     yaAnuncioVozRef.current = false;
+    ultimoAnuncioRef.current = "";
+    detenerMusicaMeditacion();
+    detenerVozConteo();
     setEnDescanso(false);
     setDuracionDescansoTotal(0);
     setSesionFinalizada(false);
     setSegundosRestantes(duracionEjercicio);
     setActivo(true);
+    if (esMeditacionActual && audioActivo) {
+      iniciarMusicaMeditacion(URL_AUDIO_MEDITACION, VOLUMEN_MEDITACION_NORMAL, true).then(
+        (reprodujo) => setAudioBloqueado(!reprodujo)
+      );
+      return;
+    }
     if (videoRef.current) {
       videoRef.current.muted = !audioActivo;
       videoRef.current.currentTime = 0;
@@ -355,6 +490,8 @@ export function ModalEntrenamiento({
   }
 
   function cerrarModal(): void {
+    detenerMusicaMeditacion();
+    detenerVozConteo();
     salirPantallaCompleta();
     alCerrar();
   }
@@ -426,11 +563,82 @@ export function ModalEntrenamiento({
   }
 
   function manejarToqueVideoInmersivo(): void {
-    if (fueDeslizamientoRef.current || enDescanso) {
+    if (fueDeslizamientoRef.current || enDescanso || sesionFinalizada) {
       fueDeslizamientoRef.current = false;
       return;
     }
     setActivo((estado) => !estado);
+  }
+
+  function renderizarContenidoVisual(inmersivo: boolean) {
+    if (esMeditacionActual) {
+      return (
+        <div className="vista-meditacion">
+          <div className={`halo-respiracion${activo && !sesionFinalizada ? " halo-activo" : ""}`}>
+            <Moon size={inmersivo ? 42 : 34} />
+          </div>
+          <strong>Meditación final</strong>
+          <span>Inhala lento · Exhala y suelta</span>
+          <small className="estado-audio-meditacion">
+            {audioActivo ? "Música ambiental activa" : "Audio en silencio"}
+          </small>
+        </div>
+      );
+    }
+    if (movimientoActual.url_mp4) {
+      return (
+        <video
+          ref={videoRef}
+          src={movimientoActual.url_mp4}
+          autoPlay
+          muted={!audioActivo}
+          playsInline
+          onEnded={manejarFinPrimeraVuelta}
+        />
+      );
+    }
+    if (movimientoActual.url_gif) {
+      return <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />;
+    }
+    return (
+      <div className="placeholder-media">
+        <Film size={inmersivo ? 36 : 30} />
+        <strong>{movimientoActual.nombre_movimiento}</strong>
+        {!inmersivo && <span>{movimientoActual.instruccion_corta}</span>}
+      </div>
+    );
+  }
+
+  function renderizarCapaSesionFinalizada() {
+    if (!sesionFinalizada) {
+      return null;
+    }
+    return (
+      <div className="capa-sesion-finalizada" onClick={(evento) => evento.stopPropagation()}>
+        <span className="etiqueta-descanso">
+          <CheckCircle2 size={14} />
+          Finalizado
+        </span>
+        <strong className="titulo-sesion-finalizada">Clase completada</strong>
+        <p className="subtitulo-sesion-finalizada">
+          Gran trabajo cerrando con la meditación final.
+        </p>
+        <div className="acciones-sesion-finalizada">
+          <button type="button" className="boton" onClick={reiniciarMovimiento}>
+            <RotateCcw size={15} />
+            Repetir
+          </button>
+          {alSiguienteClase && tituloSiguienteClase && (
+            <button type="button" className="boton boton-primario" onClick={alSiguienteClase}>
+              {tituloSiguienteClase} <ArrowRight size={15} />
+            </button>
+          )}
+          <button type="button" className="boton" onClick={cerrarModal}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -446,31 +654,17 @@ export function ModalEntrenamiento({
           onTouchEnd={finalizarToque}
         >
           <div className="video-inmersivo-wrap" onClick={manejarToqueVideoInmersivo}>
-            {movimientoActual.url_mp4 ? (
-              <video
-                ref={videoRef}
-                src={movimientoActual.url_mp4}
-                autoPlay
-                muted={!audioActivo}
-                playsInline
-                onEnded={manejarFinPrimeraVuelta}
-              />
-            ) : movimientoActual.url_gif ? (
-              <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />
-            ) : (
-              <div className="placeholder-media">
-                <Film size={36} />
-                <strong>{movimientoActual.nombre_movimiento}</strong>
-              </div>
-            )}
+            {renderizarContenidoVisual(true)}
 
-            {!activo && !enDescanso && (
+            {!activo && !enDescanso && !sesionFinalizada && (
               <div className="capa-pausa-grande">
                 <Play size={34} />
                 <span>PAUSADO</span>
                 <small>Toca la pantalla o pulsa Espacio para continuar</small>
               </div>
             )}
+
+            {renderizarCapaSesionFinalizada()}
 
             {enDescanso && movimientoSiguiente && (
               <div className="capa-descanso" onClick={(evento) => evento.stopPropagation()}>
@@ -515,7 +709,9 @@ export function ModalEntrenamiento({
 
             <div className="hud-derecha">
               {etiquetaReps && !enDescanso && <div className="hud-reps">{etiquetaReps}</div>}
-              <div className="hud-reloj">{formatearSegundos(segundosRestantes)}</div>
+              <div className={`hud-reloj${enCuentaFinalVisual ? " reloj-cuenta-final" : ""}`}>
+                {formatearSegundos(segundosRestantes)}
+              </div>
               {audioBloqueado && (
                 <button
                   type="button"
@@ -526,15 +722,17 @@ export function ModalEntrenamiento({
                   Activar sonido
                 </button>
               )}
-              <button
-                type="button"
-                className={`pildora-video${velocidadVideo === 0.75 ? " pildora-video-acento" : ""}`}
-                onClick={alternarVelocidad}
-                title="Cambiar velocidad del video"
-              >
-                <Gauge size={13} />
-                {velocidadVideo}x
-              </button>
+              {!esMeditacionActual && (
+                <button
+                  type="button"
+                  className={`pildora-video${velocidadVideo === 0.75 ? " pildora-video-acento" : ""}`}
+                  onClick={alternarVelocidad}
+                  title="Cambiar velocidad del video"
+                >
+                  <Gauge size={13} />
+                  {velocidadVideo}x
+                </button>
+              )}
               <button
                 type="button"
                 className={`pildora-video${audioActivo ? " pildora-video-acento" : ""}`}
@@ -646,20 +844,22 @@ export function ModalEntrenamiento({
               <p className="subtitulo-modal">{movimientoActual.clase_nombre}</p>
             </div>
             <div className="acciones-tarjeta">
-              <button
-                type="button"
-                className={`boton${velocidadVideo === 0.75 ? " activo-rutina" : ""}`}
-                onClick={alternarVelocidad}
-                title="Cambiar velocidad de reproducción"
-              >
-                <Gauge size={15} />
-                {velocidadVideo}x
-              </button>
+              {!esMeditacionActual && (
+                <button
+                  type="button"
+                  className={`boton${velocidadVideo === 0.75 ? " activo-rutina" : ""}`}
+                  onClick={alternarVelocidad}
+                  title="Cambiar velocidad de reproducción"
+                >
+                  <Gauge size={15} />
+                  {velocidadVideo}x
+                </button>
+              )}
               <button
                 type="button"
                 className={`boton${audioActivo ? " activo-rutina" : ""}`}
                 onClick={() => alCambiarAudio(!audioActivo)}
-                title={audioActivo ? "Silenciar voz original" : "Activar voz original"}
+                title={audioActivo ? "Silenciar audio" : "Activar audio"}
               >
                 {audioActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
                 Audio
@@ -680,36 +880,21 @@ export function ModalEntrenamiento({
               className="visor-media"
               style={{ width: "100%", borderRadius: "14px", cursor: "pointer" }}
               onClick={() => {
-                if (!enDescanso) {
+                if (!enDescanso && !sesionFinalizada) {
                   setActivo((estado) => !estado);
                 }
               }}
             >
-              {movimientoActual.url_mp4 ? (
-                <video
-                  ref={videoRef}
-                  src={movimientoActual.url_mp4}
-                  autoPlay
-                  muted={!audioActivo}
-                  playsInline
-                  onEnded={manejarFinPrimeraVuelta}
-                />
-              ) : movimientoActual.url_gif ? (
-                <img src={movimientoActual.url_gif} alt={movimientoActual.nombre_movimiento} />
-              ) : (
-                <div className="placeholder-media">
-                  <Film size={30} />
-                  <strong>{movimientoActual.nombre_movimiento}</strong>
-                  <span>{movimientoActual.instruccion_corta}</span>
-                </div>
-              )}
+              {renderizarContenidoVisual(false)}
 
-              {!activo && !enDescanso && (
+              {!activo && !enDescanso && !sesionFinalizada && (
                 <div className="capa-pausa-grande">
                   <Play size={28} />
                   <span>PAUSADO</span>
                 </div>
               )}
+
+              {renderizarCapaSesionFinalizada()}
 
               <div
                 className="controles-superiores-video"
@@ -796,7 +981,9 @@ export function ModalEntrenamiento({
                     transform="rotate(-90 70 70)"
                   />
                 </svg>
-                <span className="reloj-texto">{formatearSegundos(segundosRestantes)}</span>
+                <span className={`reloj-texto${enCuentaFinalVisual ? " reloj-cuenta-final" : ""}`}>
+                  {formatearSegundos(segundosRestantes)}
+                </span>
               </div>
               <button
                 type="button"

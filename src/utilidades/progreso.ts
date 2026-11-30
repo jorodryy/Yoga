@@ -13,6 +13,7 @@ export interface ProgresoUsuario {
   clasesCompletadas: Record<string, string>;
   ejerciciosCompletados: Record<string, boolean>;
   historialSesiones: RegistroSesion[];
+  clasesAsignadasPorDia: Record<string, string>;
   frecuenciaDias: FrecuenciaDias;
 }
 
@@ -32,13 +33,14 @@ export interface DiaPlanSemanal {
   esHoy: boolean;
   esPasado: boolean;
   clasesRealizadas: Array<{ claseId: string; tituloCorto: string }>;
-  claseProgramada: { claseId: string; tituloCorto: string } | null;
+  claseProgramada: { claseId: string; tituloCorto: string; esPersonalizada?: boolean } | null;
 }
 
 const PROGRESO_INICIAL: ProgresoUsuario = {
   clasesCompletadas: {},
   ejerciciosCompletados: {},
   historialSesiones: [],
+  clasesAsignadasPorDia: {},
   frecuenciaDias: 1,
 };
 
@@ -84,6 +86,19 @@ function sincronizarHistorialInicial(
     .map(([claseId, fechaIso]) => ({ claseId, fechaIso }));
 }
 
+function sanitizarClasesAsignadas(crudo: unknown): Record<string, string> {
+  if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) {
+    return {};
+  }
+  const asignadas: Record<string, string> = {};
+  for (const [fechaIso, idClase] of Object.entries(crudo as Record<string, unknown>)) {
+    if (fechaIso && typeof idClase === "string" && idClase.trim()) {
+      asignadas[fechaIso] = idClase;
+    }
+  }
+  return asignadas;
+}
+
 export function cargarProgreso(): ProgresoUsuario {
   try {
     const guardado = window.localStorage.getItem(CLAVE_PROGRESO);
@@ -104,10 +119,12 @@ export function cargarProgreso(): ProgresoUsuario {
       clasesCompletadas,
       parseado?.historialSesiones
     );
+    const clasesAsignadasPorDia = sanitizarClasesAsignadas(parseado?.clasesAsignadasPorDia);
     return {
       clasesCompletadas,
       ejerciciosCompletados,
       historialSesiones,
+      clasesAsignadasPorDia,
       frecuenciaDias: frecuencia,
     };
   } catch {
@@ -117,6 +134,23 @@ export function cargarProgreso(): ProgresoUsuario {
 
 export function guardarProgreso(progreso: ProgresoUsuario): void {
   window.localStorage.setItem(CLAVE_PROGRESO, JSON.stringify(progreso));
+}
+
+export function asignarClaseADia(
+  progreso: ProgresoUsuario,
+  fechaIso: string,
+  idClase: string | null
+): ProgresoUsuario {
+  const asignadas = { ...progreso.clasesAsignadasPorDia };
+  if (idClase && idClase.trim()) {
+    asignadas[fechaIso] = idClase;
+  } else {
+    delete asignadas[fechaIso];
+  }
+  return {
+    ...progreso,
+    clasesAsignadasPorDia: asignadas,
+  };
 }
 
 export function registrarCambioClaseCompletada(
@@ -188,24 +222,51 @@ export function calcularPlanSiguienteClase(
   const ultimaFechaIso = fechasCompletadas[fechasCompletadas.length - 1] ?? null;
   const hoyIso = obtenerFechaHoyIso();
 
+  const detalleUltimaSesion = (() => {
+    if (!ultimaFechaIso) {
+      return "Aún no has marcado tu primera clase";
+    }
+    const diasDesdeUltima = diferenciaEnDias(ultimaFechaIso, hoyIso);
+    if (diasDesdeUltima <= 0) {
+      return "Última clase marcada hoy";
+    }
+    if (diasDesdeUltima === 1) {
+      return "Última clase hecha ayer";
+    }
+    return `Última clase hace ${diasDesdeUltima} días (${formatearFechaCorta(ultimaFechaIso)})`;
+  })();
+
+  const idAsignadaHoy = progreso.clasesAsignadasPorDia[hoyIso];
+  const indiceAsignadoHoy = idAsignadaHoy
+    ? clases.findIndex((clase) => clase.id === idAsignadaHoy)
+    : -1;
+  const yaRegistradaAsignadaHoy =
+    indiceAsignadoHoy >= 0 &&
+    progreso.historialSesiones.some(
+      (registro) => registro.claseId === idAsignadaHoy && registro.fechaIso === hoyIso
+    );
+
+  if (indiceAsignadoHoy >= 0 && !yaRegistradaAsignadaHoy) {
+    return {
+      claseIndice: indiceAsignadoHoy,
+      etiquetaFecha: "Programada para hoy",
+      detalleUltimaSesion,
+      completadas,
+      totalClases,
+      todasCompletadas: false,
+    };
+  }
+
   if (!ultimaFechaIso) {
     return {
       claseIndice: indiceSiguiente >= 0 ? indiceSiguiente : null,
       etiquetaFecha: "Lista para empezar hoy",
-      detalleUltimaSesion: "Aún no has marcado tu primera clase",
+      detalleUltimaSesion,
       completadas,
       totalClases,
       todasCompletadas,
     };
   }
-
-  const diasDesdeUltima = diferenciaEnDias(ultimaFechaIso, hoyIso);
-  const detalleUltimaSesion =
-    diasDesdeUltima <= 0
-      ? "Última clase marcada hoy"
-      : diasDesdeUltima === 1
-        ? "Última clase hecha ayer"
-        : `Última clase hace ${diasDesdeUltima} días (${formatearFechaCorta(ultimaFechaIso)})`;
 
   if (todasCompletadas) {
     return {
@@ -251,8 +312,10 @@ export function construirPlanSemanal(
   const hoyIso = obtenerFechaHoyIso();
   const lunesIso = obtenerLunesDeSemana(hoyIso);
 
+  const indicePorClaseId = new Map<string, number>();
   const tituloPorClaseId = new Map<string, string>();
   clases.forEach((clase, indice) => {
+    indicePorClaseId.set(clase.id, indice);
     tituloPorClaseId.set(clase.id, `Clase ${indice + 1}`);
   });
 
@@ -276,31 +339,65 @@ export function construirPlanSemanal(
   const fechasHechas = Object.values(progreso.clasesCompletadas).filter(Boolean).sort();
   const ultimaFechaIso = fechasHechas[fechasHechas.length - 1] ?? null;
 
-  let proximaFechaPlan = ultimaFechaIso
+  let proximaFechaAuto = ultimaFechaIso
     ? sumarDiasIso(ultimaFechaIso, progreso.frecuenciaDias)
     : hoyIso;
-  if (diferenciaEnDias(hoyIso, proximaFechaPlan) < 0) {
-    proximaFechaPlan = hoyIso;
+  if (diferenciaEnDias(hoyIso, proximaFechaAuto) < 0) {
+    proximaFechaAuto = hoyIso;
   }
 
-  const programadasPorFecha = new Map<string, { claseId: string; tituloCorto: string }>();
-  let cursorFecha = proximaFechaPlan;
-  for (const pendiente of clasesPendientes) {
-    if (diferenciaEnDias(lunesIso, cursorFecha) > 6) {
-      break;
-    }
-    if (diferenciaEnDias(lunesIso, cursorFecha) >= 0) {
-      programadasPorFecha.set(cursorFecha, pendiente);
-    }
-    cursorFecha = sumarDiasIso(cursorFecha, progreso.frecuenciaDias);
-  }
-
+  let cursorPendientes = 0;
+  let indiceCascadaManual: number | null = null;
   const semana: DiaPlanSemanal[] = [];
+
   for (let offset = 0; offset < 7; offset++) {
     const fechaIso = sumarDiasIso(lunesIso, offset);
     const fechaObj = parsearFechaLocal(fechaIso);
     const realizadas = sesionesPorFecha.get(fechaIso) ?? [];
-    const programada = realizadas.length === 0 ? (programadasPorFecha.get(fechaIso) ?? null) : null;
+    const idManual = progreso.clasesAsignadasPorDia[fechaIso];
+    const indiceManual = idManual ? indicePorClaseId.get(idManual) : undefined;
+
+    let programada: DiaPlanSemanal["claseProgramada"] = null;
+    let avanzoAuto = false;
+
+    if (idManual && indiceManual !== undefined) {
+      programada = {
+        claseId: idManual,
+        tituloCorto: tituloPorClaseId.get(idManual)!,
+        esPersonalizada: true,
+      };
+      proximaFechaAuto = sumarDiasIso(fechaIso, progreso.frecuenciaDias);
+      indiceCascadaManual = indiceManual + 1;
+      avanzoAuto = true;
+    } else if (realizadas.length === 0 && fechaIso === proximaFechaAuto) {
+      if (indiceCascadaManual !== null) {
+        if (indiceCascadaManual < clases.length) {
+          const claseSiguiente = clases[indiceCascadaManual];
+          programada = {
+            claseId: claseSiguiente.id,
+            tituloCorto: tituloPorClaseId.get(claseSiguiente.id)!,
+            esPersonalizada: false,
+          };
+          indiceCascadaManual++;
+          proximaFechaAuto = sumarDiasIso(fechaIso, progreso.frecuenciaDias);
+          avanzoAuto = true;
+        }
+      } else if (cursorPendientes < clasesPendientes.length) {
+        const pendiente = clasesPendientes[cursorPendientes];
+        programada = {
+          claseId: pendiente.claseId,
+          tituloCorto: pendiente.tituloCorto,
+          esPersonalizada: false,
+        };
+        cursorPendientes++;
+        proximaFechaAuto = sumarDiasIso(fechaIso, progreso.frecuenciaDias);
+        avanzoAuto = true;
+      }
+    }
+
+    if (!avanzoAuto && diferenciaEnDias(proximaFechaAuto, fechaIso) >= 0) {
+      proximaFechaAuto = sumarDiasIso(fechaIso, progreso.frecuenciaDias);
+    }
 
     semana.push({
       fechaIso,

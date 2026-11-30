@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, Clock } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock, Play } from "lucide-react";
 import type { ClaseYoga } from "../tipos";
 import {
   construirPlanSemanal,
@@ -10,14 +10,24 @@ interface PropiedadesPlanSemanal {
   clases: ClaseYoga[];
   progreso: ProgresoUsuario;
   alAbrirClase: (idClase: string) => void;
+  alIniciarClase: (indiceClase: number) => void;
+  alAsignarClaseDia: (fechaIso: string, idClase: string | null) => void;
 }
 
-export function PlanSemanal({ clases, progreso, alAbrirClase }: PropiedadesPlanSemanal) {
+export function PlanSemanal({
+  clases,
+  progreso,
+  alAbrirClase,
+  alIniciarClase,
+  alAsignarClaseDia,
+}: PropiedadesPlanSemanal) {
   const diasSemana = construirPlanSemanal(clases, progreso);
 
   const tituloPorId = new Map<string, string>();
+  const indicePorId = new Map<string, number>();
   clases.forEach((clase, indice) => {
     tituloPorId.set(clase.id, `Clase ${indice + 1}`);
+    indicePorId.set(clase.id, indice);
   });
 
   const historialReciente = [...progreso.historialSesiones]
@@ -33,29 +43,27 @@ export function PlanSemanal({ clases, progreso, alAbrirClase }: PropiedadesPlanS
           <h3>Plan semanal</h3>
         </div>
         <span>
-          Ritmo actual: {progreso.frecuenciaDias === 1 ? "todos los días" : "cada 2 días"}
+          Elige cualquier clase para empezar en cada día · Ritmo:{" "}
+          {progreso.frecuenciaDias === 1 ? "todos los días" : "cada 2 días"}
         </span>
       </div>
 
       <div className="rejilla-semana">
         {diasSemana.map((dia) => {
           const tieneRealizadas = dia.clasesRealizadas.length > 0;
-          const claseClickeable =
-            dia.clasesRealizadas[0]?.claseId ?? dia.claseProgramada?.claseId ?? null;
+          const idManual = progreso.clasesAsignadasPorDia[dia.fechaIso];
+          const valorSelector = idManual ?? dia.claseProgramada?.claseId ?? "";
+          const idParaIniciar =
+            dia.claseProgramada?.claseId ?? dia.clasesRealizadas[0]?.claseId ?? null;
+          const indiceIniciar =
+            idParaIniciar !== null ? (indicePorId.get(idParaIniciar) ?? -1) : -1;
 
           return (
-            <button
+            <div
               key={dia.fechaIso}
-              type="button"
               className={`celda-dia${dia.esHoy ? " dia-hoy" : ""}${
                 tieneRealizadas ? " dia-hecho" : ""
               }${dia.claseProgramada ? " dia-programado" : ""}`}
-              onClick={() => {
-                if (claseClickeable) {
-                  alAbrirClase(claseClickeable);
-                }
-              }}
-              disabled={!claseClickeable}
             >
               <div className="cabecera-dia">
                 <span className="nombre-dia">{dia.nombreDiaCorto}</span>
@@ -63,21 +71,62 @@ export function PlanSemanal({ clases, progreso, alAbrirClase }: PropiedadesPlanS
               </div>
 
               {tieneRealizadas ? (
-                <div className="estado-dia estado-dia-hecho">
+                <button
+                  type="button"
+                  className="boton-estado-dia estado-dia-hecho"
+                  onClick={() => alAbrirClase(dia.clasesRealizadas[0].claseId)}
+                  title="Ver clase realizada"
+                >
                   <CheckCircle2 size={14} />
                   <span>{dia.clasesRealizadas.map((c) => c.tituloCorto).join(", ")}</span>
-                </div>
+                </button>
               ) : dia.claseProgramada ? (
-                <div className="estado-dia estado-dia-programado">
+                <button
+                  type="button"
+                  className="boton-estado-dia estado-dia-programado"
+                  onClick={() => alAbrirClase(dia.claseProgramada!.claseId)}
+                  title="Ver detalle de la clase"
+                >
                   <Clock size={13} />
                   <span>{dia.claseProgramada.tituloCorto}</span>
-                </div>
+                </button>
               ) : (
-                <span className="estado-dia-libre">
-                  {dia.esPasado ? "—" : "Descanso"}
-                </span>
+                <span className="estado-dia-libre">{dia.esPasado ? "Libre" : "Descanso"}</span>
               )}
-            </button>
+
+              <div className="controles-dia">
+                <select
+                  className="selector-clase-dia"
+                  aria-label={`Clase para ${dia.nombreDiaCorto} ${dia.numeroDia}`}
+                  value={valorSelector}
+                  onChange={(evento) =>
+                    alAsignarClaseDia(dia.fechaIso, evento.target.value || null)
+                  }
+                >
+                  <option value="">
+                    {idManual ? "Automático" : "Elegir clase..."}
+                  </option>
+                  {clases.map((clase, indice) => (
+                    <option key={clase.id} value={clase.id}>
+                      Clase {indice + 1}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="boton-empezar-dia"
+                  disabled={indiceIniciar < 0}
+                  onClick={() => {
+                    if (indiceIniciar >= 0) {
+                      alIniciarClase(indiceIniciar);
+                    }
+                  }}
+                >
+                  <Play size={12} />
+                  Empezar
+                </button>
+              </div>
+            </div>
           );
         })}
       </div>

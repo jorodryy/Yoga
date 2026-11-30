@@ -9,6 +9,7 @@ export interface Movimiento {
   instruccion_corta: string;
   instruccion_ruso?: string | null;
   duracion_sugerida: string;
+  es_meditacion?: boolean;
   url_mp4: string | null;
   url_gif: string | null;
 }

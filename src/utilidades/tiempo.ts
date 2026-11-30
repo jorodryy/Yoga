@@ -17,10 +17,15 @@ export function formatearDuracionHumana(segundosTotales: number): string {
   return segundos === 0 ? `${minutos} min` : `${minutos} min ${segundos} seg`;
 }
 
-export function obtenerDuracionRealSegundos(movimiento: Pick<Movimiento, "inicio_seg" | "fin_seg" | "duracion_sugerida">): number {
+export function obtenerDuracionRealSegundos(
+  movimiento: Pick<Movimiento, "inicio_seg" | "fin_seg" | "duracion_sugerida" | "es_meditacion">
+): number {
+  if (movimiento.es_meditacion) {
+    return DURACION_MEDITACION_SEG;
+  }
   const duracionReal = Math.round(movimiento.fin_seg - movimiento.inicio_seg);
   if (duracionReal > 0) {
-    return duracionReal;
+    return Math.max(10, duracionReal);
   }
   return extraerSegundosSugeridos(movimiento.duracion_sugerida);
 }
@@ -38,20 +43,14 @@ export function obtenerEtiquetaRepeticiones(
   return null;
 }
 
-const DESCANSO_MIN_SEG = 5;
-const DESCANSO_MAX_SEG = 45;
-const DESCANSO_RUTINA_MIXTA_SEG = 10;
+const DURACION_MEDITACION_SEG = 600;
+const DESCANSO_ENTRE_EJERCICIOS_SEG = 5;
 
 export function obtenerDescansoEntreEjerciciosSeg(
-  actual: Pick<Movimiento, "clase_id" | "fin_seg">,
-  siguiente: Pick<Movimiento, "clase_id" | "inicio_seg">
+  _actual?: Pick<Movimiento, "clase_id" | "fin_seg">,
+  _siguiente?: Pick<Movimiento, "clase_id" | "inicio_seg">
 ): number {
-  if (actual.clase_id !== siguiente.clase_id) {
-    return DESCANSO_RUTINA_MIXTA_SEG;
-  }
-  // Usa la pausa real del video original, acotada entre 5s y 45s para evitar charlas largas.
-  const pausaOriginal = Math.round(siguiente.inicio_seg - actual.fin_seg);
-  return Math.min(DESCANSO_MAX_SEG, Math.max(DESCANSO_MIN_SEG, pausaOriginal));
+  return DESCANSO_ENTRE_EJERCICIOS_SEG;
 }
 
 export function extraerSegundosSugeridos(duracionSugerida: string): number {

@@ -8,6 +8,35 @@ from pathlib import Path
 CARPETA_CORTES_DEFECTO = Path("/Volumes/Mi T5/YogaJR/salida")
 CARPETA_CLIPS_DEFECTO = Path("/Volumes/Mi T5/YogaJR/clips")
 CARPETA_PUBLIC_DATOS_DEFECTO = Path("/Volumes/Mi T5/YogaJR/public/datos")
+DURACION_MEDITACION_SEG = 600
+PATRON_MEDITACION = re.compile(r"savasana|meditaci|relajaci.*final", re.IGNORECASE)
+
+
+def es_corte_meditacion(nombre: str) -> bool:
+    return bool(PATRON_MEDITACION.search(nombre))
+
+
+def construir_movimiento_meditacion(
+    id_clase: str,
+    clase_nombre: str,
+    indice: int,
+    inicio_seg: int,
+) -> dict:
+    return {
+        "id": f"{id_clase}-{indice:02d}",
+        "clase_id": id_clase,
+        "clase_nombre": clase_nombre,
+        "indice": indice,
+        "inicio_seg": inicio_seg,
+        "fin_seg": inicio_seg + DURACION_MEDITACION_SEG,
+        "nombre_movimiento": "Meditación final (Savasana)",
+        "instruccion_corta": "Respira profundo, suelta todo el cuerpo y descansa",
+        "instruccion_ruso": None,
+        "duracion_sugerida": "10 min",
+        "es_meditacion": True,
+        "url_mp4": None,
+        "url_gif": None,
+    }
 
 
 def generar_slug(texto: str, largo_max: int = 40) -> str:
@@ -91,11 +120,26 @@ def construir_catalogo(
         )
 
         carpeta_clips_clase = carpeta_clips / id_clase
+        clase_nombre = formatear_titulo_clase(id_clase)
         movimientos: list[dict] = []
+        total_ejercicios = len(ejercicios)
+
         for indice, corte in enumerate(ejercicios, start=1):
             nombre = str(corte.get("nombre_movimiento", "Movimiento")).strip()
             inicio_seg = int(corte.get("inicio_seg", 0))
             fin_seg = int(corte.get("fin_seg", 0))
+
+            if indice == total_ejercicios and es_corte_meditacion(nombre):
+                movimientos.append(
+                    construir_movimiento_meditacion(
+                        id_clase=id_clase,
+                        clase_nombre=clase_nombre,
+                        indice=indice,
+                        inicio_seg=inicio_seg,
+                    )
+                )
+                continue
+
             ruta_mp4_origen = buscar_clip_por_indice(carpeta_clips_clase, indice, "mp4")
             ruta_gif_origen = (
                 buscar_clip_por_indice(carpeta_clips_clase, indice, "gif")
@@ -124,7 +168,7 @@ def construir_catalogo(
                 {
                     "id": f"{id_clase}-{indice:02d}",
                     "clase_id": id_clase,
-                    "clase_nombre": formatear_titulo_clase(id_clase),
+                    "clase_nombre": clase_nombre,
                     "indice": indice,
                     "inicio_seg": inicio_seg,
                     "fin_seg": fin_seg,
@@ -136,15 +180,27 @@ def construir_catalogo(
                         fin_seg,
                     ),
                     "duracion_sugerida": str(corte.get("duracion_sugerida", "30 seg")).strip(),
+                    "es_meditacion": False,
                     "url_mp4": url_mp4,
                     "url_gif": url_gif,
                 }
             )
 
+        if not movimientos or not movimientos[-1].get("es_meditacion"):
+            ultimo_fin_seg = int(movimientos[-1]["fin_seg"]) if movimientos else 0
+            movimientos.append(
+                construir_movimiento_meditacion(
+                    id_clase=id_clase,
+                    clase_nombre=clase_nombre,
+                    indice=len(movimientos) + 1,
+                    inicio_seg=ultimo_fin_seg,
+                )
+            )
+
         clases.append(
             {
                 "id": id_clase,
-                "nombre": formatear_titulo_clase(id_clase),
+                "nombre": clase_nombre,
                 "movimientos": movimientos,
             }
         )
