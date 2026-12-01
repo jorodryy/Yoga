@@ -32,6 +32,7 @@ import { TarjetaMovimiento } from "./componentes/TarjetaMovimiento";
 import { ModalEntrenamiento } from "./componentes/ModalEntrenamiento";
 
 const CLAVE_FAVORITOS = "animalyoga_favoritos_v1";
+const MAX_FAVORITOS = 500;
 
 function cargarFavoritosGuardados(): string[] {
   try {
@@ -40,7 +41,12 @@ function cargarFavoritosGuardados(): string[] {
       return [];
     }
     const lista = JSON.parse(guardado);
-    return Array.isArray(lista) ? lista : [];
+    if (!Array.isArray(lista)) {
+      return [];
+    }
+    return lista
+      .filter((id): id is string => typeof id === "string" && id.trim().length > 0 && id.length <= 120)
+      .slice(0, MAX_FAVORITOS);
   } catch {
     return [];
   }
@@ -50,15 +56,37 @@ function resolverRutaAsset(ruta: string | null): string | null {
   if (!ruta) {
     return null;
   }
-  if (/^(https?:|blob:|data:)/.test(ruta)) {
-    return ruta;
+  const limpia = ruta.trim();
+  if (!limpia || limpia.includes("..") || limpia.includes("\\")) {
+    return null;
   }
-  const base = import.meta.env.BASE_URL;
-  return `${base}${ruta.replace(/^\/+/, "")}`;
+  const sinSlashInicial = limpia.replace(/^\/+/, "");
+  if (!sinSlashInicial.startsWith("datos/")) {
+    return null;
+  }
+  return `${import.meta.env.BASE_URL}${sinSlashInicial}`;
+}
+
+function esCatalogoValido(crudo: unknown): crudo is CatalogoClases {
+  if (!crudo || typeof crudo !== "object") {
+    return false;
+  }
+  const candidato = crudo as Partial<CatalogoClases>;
+  if (!Array.isArray(candidato.clases)) {
+    return false;
+  }
+  return candidato.clases.every(
+    (clase) =>
+      Boolean(clase) &&
+      typeof clase.id === "string" &&
+      typeof clase.nombre === "string" &&
+      Array.isArray(clase.movimientos)
+  );
 }
 
 export function App() {
   const [clases, setClases] = useState<ClaseYoga[]>([]);
+  const [errorCarga, setErrorCarga] = useState("");
   const [claseSeleccionadaId, setClaseSeleccionadaId] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [soloFavoritos, setSoloFavoritos] = useState(false);
@@ -74,20 +102,36 @@ export function App() {
 
   useEffect(() => {
     async function cargarCatalogoInicial(): Promise<void> {
-      const respuesta = await fetch(`${import.meta.env.BASE_URL}datos/catalogo.json`);
-      if (!respuesta.ok) {
-        return;
+      try {
+        const respuesta = await fetch(`${import.meta.env.BASE_URL}datos/catalogo.json`);
+        if (!respuesta.ok) {
+          setErrorCarga(
+            "No pudimos cargar las clases en este momento. Recarga la página para intentarlo de nuevo."
+          );
+          return;
+        }
+        const catalogoCrudo: unknown = await respuesta.json();
+        if (!esCatalogoValido(catalogoCrudo)) {
+          setErrorCarga(
+            "No pudimos cargar las clases en este momento. Recarga la página para intentarlo de nuevo."
+          );
+          return;
+        }
+        const clasesResueltas = catalogoCrudo.clases.map((clase) => ({
+          ...clase,
+          movimientos: clase.movimientos.map((movimiento) => ({
+            ...movimiento,
+            url_mp4: resolverRutaAsset(movimiento.url_mp4),
+            url_gif: resolverRutaAsset(movimiento.url_gif),
+          })),
+        }));
+        setErrorCarga("");
+        setClases(clasesResueltas);
+      } catch {
+        setErrorCarga(
+          "No pudimos cargar las clases en este momento. Recarga la página para intentarlo de nuevo."
+        );
       }
-      const catalogo: CatalogoClases = await respuesta.json();
-      const clasesResueltas = catalogo.clases.map((clase) => ({
-        ...clase,
-        movimientos: clase.movimientos.map((movimiento) => ({
-          ...movimiento,
-          url_mp4: resolverRutaAsset(movimiento.url_mp4),
-          url_gif: resolverRutaAsset(movimiento.url_gif),
-        })),
-      }));
-      setClases(clasesResueltas);
     }
     cargarCatalogoInicial();
   }, []);
@@ -285,11 +329,13 @@ export function App() {
           <span className="insignia-marca">Animal Flow · Yoga</span>
           <h1>AnimalYoga</h1>
           <p>
-            Marca tus clases completadas para llevar tu ritmo cada día o cada 2 días y saber siempre
-            cuál sigue.
+            Lleva tu práctica a tu ritmo, guarda las clases que ya hiciste y retoma siempre donde
+            quedaste.
           </p>
         </div>
       </header>
+
+      {errorCarga && <div className="estado-vacio">{errorCarga}</div>}
 
       {!claseActual ? (
         <section>
@@ -306,7 +352,7 @@ export function App() {
               {entradaSiguiente ? (
                 <>
                   <h2>
-                    Siguiente: {entradaSiguiente.resumen.tituloCorto} ·{" "}
+                    Sigue con {entradaSiguiente.resumen.tituloCorto} ·{" "}
                     <span>{entradaSiguiente.resumen.enfoquePrincipal}</span>
                   </h2>
                   <p className="planificador-meta">
@@ -315,7 +361,10 @@ export function App() {
                   </p>
                 </>
               ) : (
-                <h2>Has completado las {planSiguiente.totalClases} clases del curso</h2>
+                <h2>
+                  Terminaste las {planSiguiente.totalClases} clases del programa. Puedes repetir
+                  cualquiera cuando quieras.
+                </h2>
               )}
 
               <div className="progreso-curso-wrap">
@@ -336,14 +385,14 @@ export function App() {
 
             <div className="planificador-derecha">
               <div className="selector-ritmo">
-                <span>Tu ritmo:</span>
+                <span>Frecuencia:</span>
                 <div className="selector-formato">
                   <button
                     type="button"
                     className={progreso.frecuenciaDias === 1 ? "activo" : ""}
                     onClick={() => cambiarFrecuencia(1)}
                   >
-                    Cada día
+                    Todos los días
                   </button>
                   <button
                     type="button"
@@ -362,7 +411,7 @@ export function App() {
                     className="boton"
                     onClick={() => abrirClase(entradaSiguiente.clase.id)}
                   >
-                    Ver {entradaSiguiente.resumen.tituloCorto}
+                    Ver ejercicios
                     <ArrowRight size={15} />
                   </button>
                   <button
@@ -371,7 +420,7 @@ export function App() {
                     onClick={() => iniciarEntrenamientoClase(planSiguiente.claseIndice!)}
                   >
                     <Play size={15} />
-                    Practicar ahora
+                    Empezar clase
                   </button>
                 </div>
               )}
@@ -387,8 +436,8 @@ export function App() {
           />
 
           <div className="cabecera-seccion">
-            <h2>Todas las clases ({resumenesClases.length})</h2>
-            <span>Chulea cada clase al terminarla para avanzar en tu calendario</span>
+            <h2>Las {resumenesClases.length} clases</h2>
+            <span>Marca cada clase al terminarla para actualizar tu semana</span>
           </div>
 
           <div className="rejilla-clases">
@@ -421,7 +470,7 @@ export function App() {
                       }}
                     >
                       {fechaHecha ? <CheckCircle2 size={15} /> : <Circle size={15} />}
-                      {fechaHecha ? `Hecha · ${formatearFechaCorta(fechaHecha)}` : "Chulear"}
+                      {fechaHecha ? `Hecha · ${formatearFechaCorta(fechaHecha)}` : "Marcar hecha"}
                     </button>
                   </div>
 
@@ -469,7 +518,7 @@ export function App() {
                 onClick={() => alternarClaseCompletada(claseActual.clase.id)}
               >
                 {claseActualCompletada ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                {claseActualCompletada ? "Clase completada" : "Marcar clase hecha"}
+                {claseActualCompletada ? "Hecha" : "Marcar como hecha"}
               </button>
               <button
                 type="button"
@@ -479,7 +528,7 @@ export function App() {
                 }
               >
                 <Play size={16} />
-                Practicar {claseActual.resumen.tituloCorto}
+                Empezar {claseActual.resumen.tituloCorto}
               </button>
             </div>
           </div>
@@ -489,7 +538,7 @@ export function App() {
               <span className="numero-clase">{claseActual.resumen.tituloCorto}</span>
               <span className="metrica-hero">
                 <Layers size={14} /> {hechosEnClaseActual} de {claseActual.clase.movimientos.length}{" "}
-                chuleados
+                hechos
               </span>
               <span className="metrica-hero">
                 <Clock size={14} /> ~{claseActual.resumen.minutosEstimados} min
@@ -501,7 +550,7 @@ export function App() {
                   onClick={() => limpiarEjerciciosDeClase(claseActual.clase)}
                 >
                   <RotateCcw size={13} />
-                  Reiniciar chuleos
+                  Desmarcar ejercicios
                 </button>
               )}
             </div>
@@ -530,6 +579,7 @@ export function App() {
               <input
                 type="search"
                 className="buscador"
+                maxLength={80}
                 placeholder={`Buscar ejercicio en ${claseActual.resumen.tituloCorto}...`}
                 value={busqueda}
                 onChange={(evento) => setBusqueda(evento.target.value)}
@@ -543,7 +593,7 @@ export function App() {
                 onClick={() => setAudioActivo((actual) => !actual)}
               >
                 {audioActivo ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                {audioActivo ? "Voz original activa" : "Voz silenciada"}
+                {audioActivo ? "Audio encendido" : "Audio en silencio"}
               </button>
               <button
                 type="button"
@@ -558,7 +608,8 @@ export function App() {
 
           {movimientosClaseFiltrados.length === 0 ? (
             <div className="estado-vacio">
-              No hay ejercicios que coincidan con el filtro en esta clase.
+              No encontramos ejercicios con esa búsqueda. Prueba con otra palabra o quita el filtro de
+              favoritos.
             </div>
           ) : (
             <section className="rejilla-movimientos">
@@ -588,7 +639,7 @@ export function App() {
       {movimientosRutina.length > 0 && (
         <aside className="barra-rutina-flotante">
           <div className="info-rutina">
-            <strong>Rutina personalizada ({movimientosRutina.length} ejercicios)</strong>
+            <strong>Tu rutina ({movimientosRutina.length} ejercicios)</strong>
             <span>{movimientosRutina.map((m) => m.nombre_movimiento).join(" · ")}</span>
           </div>
           <div className="acciones-tarjeta">
@@ -599,7 +650,7 @@ export function App() {
               title="Vaciar rutina"
             >
               <Trash2 size={15} />
-              Limpiar
+              Quitar
             </button>
             <button
               type="button"
@@ -607,7 +658,7 @@ export function App() {
               onClick={iniciarEntrenamientoRutina}
             >
               <Play size={15} />
-              Iniciar rutina
+              Empezar rutina
             </button>
           </div>
         </aside>

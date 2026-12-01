@@ -50,8 +50,8 @@ export function construirResumenClase(clase: ClaseYoga, indiceCero: number): Res
     .map((movimiento) => movimiento.nombre_movimiento);
 
   const descripcion = enfoqueSecundario
-    ? `Sesión guiada de ${clase.movimientos.length} movimientos enfocada en ${enfoquePrincipal.toLowerCase()}, combinada con ${enfoqueSecundario}. Avanza ejercicio por ejercicio siguiendo la clave técnica y abre el video solo cuando necesites revisar la postura.`
-    : `Sesión guiada de ${clase.movimientos.length} movimientos enfocada en ${enfoquePrincipal.toLowerCase()}. Sigue el orden sugerido para calentar articulaciones, ejecutar las transiciones y cerrar con estiramientos controlados.`;
+    ? `${clase.movimientos.length} ejercicios centrados en ${enfoquePrincipal.toLowerCase()} y ${enfoqueSecundario}. Cierra con 10 minutos de meditación.`
+    : `${clase.movimientos.length} ejercicios centrados en ${enfoquePrincipal.toLowerCase()}, cerrando con 10 minutos de meditación.`;
 
   return {
     numeroClase,

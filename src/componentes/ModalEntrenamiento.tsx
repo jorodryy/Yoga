@@ -569,9 +569,9 @@ export function ModalEntrenamiento({
             <Moon size={inmersivo ? 42 : 34} />
           </div>
           <strong>Meditación final</strong>
-          <span>Inhala lento · Exhala y suelta</span>
+          <span>Inhala despacio · Suelta el cuerpo al exhalar</span>
           <small className="estado-audio-meditacion">
-            {audioActivo ? "Música ambiental activa" : "Audio en silencio"}
+            {audioActivo ? "Música de meditación activa" : "Música en silencio"}
           </small>
         </div>
       );
@@ -612,7 +612,7 @@ export function ModalEntrenamiento({
         </span>
         <strong className="titulo-sesion-finalizada">Clase completada</strong>
         <p className="subtitulo-sesion-finalizada">
-          Gran trabajo cerrando con la meditación final.
+          Terminaste la clase. Tómate un momento antes de levantarte.
         </p>
         <div className="acciones-sesion-finalizada">
           <button type="button" className="boton" onClick={reiniciarMovimiento}>
@@ -646,7 +646,7 @@ export function ModalEntrenamiento({
               <div className="capa-pausa-grande">
                 <Play size={34} />
                 <span>PAUSADO</span>
-                <small>Toca la pantalla o pulsa Espacio para continuar</small>
+                <small>Toca la pantalla o pulsa Espacio para seguir</small>
               </div>
             )}
 
@@ -654,7 +654,7 @@ export function ModalEntrenamiento({
 
             {enDescanso && movimientoSiguiente && (
               <div className="capa-descanso" onClick={(evento) => evento.stopPropagation()}>
-                <span className="etiqueta-descanso">Descanso · Prepárate</span>
+                <span className="etiqueta-descanso">Pausa breve · Prepárate</span>
                 <div className="reloj-descanso-grande">{formatearSegundos(segundosRestantes)}</div>
                 <p className="siguiente-descanso-titulo">
                   Siguiente: <strong>{movimientoSiguiente.nombre_movimiento}</strong>
@@ -678,7 +678,7 @@ export function ModalEntrenamiento({
             <div className="hud-info-ejercicio">
               <span className="hud-badge">
                 {enDescanso
-                  ? "Descanso entre ejercicios"
+                  ? "Pausa entre ejercicios"
                   : `${tituloClase ? `${tituloClase} · ` : ""}${indiceActual + 1}/${secuencia.length}`}
               </span>
               <strong>
@@ -805,7 +805,7 @@ export function ModalEntrenamiento({
             </div>
 
             <div className="guia-teclado">
-              Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar descanso · R: Repetir · V:{" "}
+              Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar pausa · R: Repetir · V:{" "}
               {velocidadVideo === 1 ? "0.75x" : "1x"} · M: Audio · F: Salir
             </div>
           </div>
@@ -901,11 +901,11 @@ export function ModalEntrenamiento({
             <div>
               {enDescanso && movimientoSiguiente ? (
                 <>
-                  <span className="etiqueta-descanso">Descanso · Prepárate</span>
+                  <span className="etiqueta-descanso">Pausa breve · Prepárate</span>
                   <h3 style={{ fontSize: "20px", margin: "6px 0 4px" }}>
                     Siguiente: {movimientoSiguiente.nombre_movimiento}
                   </h3>
-                  <p style={{ color: "#cbd5e1", fontSize: "14.5px" }}>
+                  <p className="texto-detalle-modal">
                     {movimientoSiguiente.instruccion_corta}
                     {etiquetaRepsSiguiente ? ` · ${etiquetaRepsSiguiente}` : ""}
                   </p>
@@ -915,9 +915,9 @@ export function ModalEntrenamiento({
                   <h3 style={{ fontSize: "22px", marginBottom: "4px" }}>
                     {movimientoActual.nombre_movimiento}
                   </h3>
-                  <p style={{ color: "#cbd5e1", fontSize: "15px" }}>
+                  <p className="texto-detalle-modal">
                     {movimientoActual.instruccion_corta} ·{" "}
-                    <strong style={{ color: "#facc15" }}>
+                    <strong className="duracion-destacada-modal">
                       {etiquetaReps
                         ? `${etiquetaReps} (${formatearDuracionHumana(duracionEjercicio)})`
                         : formatearDuracionHumana(duracionEjercicio)}
@@ -942,7 +942,7 @@ export function ModalEntrenamiento({
                     cy="70"
                     r={RADIO_CIRCULO}
                     fill="none"
-                    stroke="rgba(148, 163, 184, 0.16)"
+                    stroke="rgba(28, 36, 33, 0.12)"
                     strokeWidth="8"
                   />
                   <circle
@@ -950,7 +950,7 @@ export function ModalEntrenamiento({
                     cy="70"
                     r={RADIO_CIRCULO}
                     fill="none"
-                    stroke="#facc15"
+                    stroke="var(--acento)"
                     strokeWidth="8"
                     strokeLinecap="round"
                     strokeDasharray={CIRCUNFERENCIA}
@@ -1010,7 +1010,7 @@ export function ModalEntrenamiento({
             </div>
 
             <div className="guia-teclado">
-              Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar descanso · R: Repetir · F:
+              Espacio: Pausa · ←/→: Cambiar · ↑/↓: ±10s · Enter: Saltar pausa · R: Repetir · F:
               Pantalla completa · V: 0.75x
             </div>
           </div>

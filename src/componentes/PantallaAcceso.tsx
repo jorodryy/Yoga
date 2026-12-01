@@ -86,7 +86,9 @@ export function PuertaAcceso({ children }: PropiedadesPuertaAcceso) {
 
   const deshabilitado = verificandoEnvio || segundosEspera > 0;
   const mensajeError =
-    segundosEspera > 0 ? `Demasiados intentos. Espera ${segundosEspera}s.` : errorAcceso;
+    segundosEspera > 0
+      ? `Hiciste varios intentos seguidos. Espera ${segundosEspera} s y vuelve a intentarlo.`
+      : errorAcceso;
 
   return (
     <main className="pantalla-acceso">
@@ -96,7 +98,7 @@ export function PuertaAcceso({ children }: PropiedadesPuertaAcceso) {
           <Lock size={24} />
         </div>
         <h1>AnimalYoga</h1>
-        <p className="subtitulo-acceso">Ingresa tu clave para continuar</p>
+        <p className="subtitulo-acceso">Escribe tu clave para entrar a tus clases.</p>
 
         <form className="formulario-acceso" onSubmit={manejarEnvio}>
           <div className="campo-clave-wrap">
@@ -110,8 +112,9 @@ export function PuertaAcceso({ children }: PropiedadesPuertaAcceso) {
                   setErrorAcceso("");
                 }
               }}
-              placeholder="Clave de acceso"
+              placeholder="Tu clave"
               aria-label="Clave de acceso"
+              maxLength={128}
               autoFocus
               autoComplete="off"
               autoCorrect="off"
@@ -136,14 +139,16 @@ export function PuertaAcceso({ children }: PropiedadesPuertaAcceso) {
             disabled={deshabilitado}
           >
             {verificandoEnvio
-              ? "Verificando..."
+              ? "Comprobando..."
               : segundosEspera > 0
-                ? `Espera ${segundosEspera}s`
-                : "Ingresar"}
+                ? `Espera ${segundosEspera} s`
+                : "Entrar"}
           </button>
         </form>
 
-        <p className="nota-acceso">Tu acceso quedará guardado en este equipo.</p>
+        <p className="nota-acceso">
+          Recordaremos el acceso en este navegador para que no tengas que escribirlo otra vez.
+        </p>
       </section>
     </main>
   );

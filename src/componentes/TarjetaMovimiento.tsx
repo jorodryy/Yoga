@@ -185,7 +185,7 @@ export function TarjetaMovimiento({
               }}
             >
               <EyeOff size={13} />
-              Avatar
+              Cerrar video
             </button>
             {audioBloqueado && (
               <button
@@ -234,7 +234,7 @@ export function TarjetaMovimiento({
           onClick={() => alAlternarHecho(movimiento.id)}
         >
           {estaHecho ? <CheckCircle2 size={15} /> : <Circle size={15} />}
-          {estaHecho ? "Hecho" : "Chulear"}
+          {estaHecho ? "Hecho" : "Marcar hecho"}
         </button>
 
         <div className="acciones-tarjeta">

@@ -6,6 +6,7 @@ const HASH_TOKEN_VALIDO =
   "7c7b750b13885dd04f351eb1a6b1ddefeb8172b14697c50d341db0492bba3132";
 const MAX_INTENTOS_SEGUIDOS = 5;
 const ENFRIAMIENTO_SEG = 30;
+const MAX_LARGO_CLAVE = 128;
 
 interface EstadoIntentos {
   fallidos: number;
@@ -134,10 +135,13 @@ function registrarIntentoFallido(): number {
 
 export function obtenerSegundosBloqueo(): number {
   const estado = leerEstadoIntentos();
-  if (estado.bloqueadoHastaMs <= Date.now()) {
+  const ahora = Date.now();
+  if (estado.bloqueadoHastaMs <= ahora) {
     return 0;
   }
-  return Math.max(1, Math.ceil((estado.bloqueadoHastaMs - Date.now()) / 1000));
+  const limiteMaxMs = ahora + ENFRIAMIENTO_SEG * 1000;
+  const hastaAcotado = Math.min(estado.bloqueadoHastaMs, limiteMaxMs);
+  return Math.max(1, Math.ceil((hastaAcotado - ahora) / 1000));
 }
 
 export function tieneTokenGuardado(): boolean {
@@ -184,7 +188,7 @@ export async function validarYGuardarAcceso(
   if (bloqueoActivo > 0) {
     return {
       autorizado: false,
-      error: `Demasiados intentos. Espera ${bloqueoActivo}s.`,
+      error: `Hiciste varios intentos seguidos. Espera ${bloqueoActivo} s y vuelve a intentarlo.`,
       segundosEspera: bloqueoActivo,
     };
   }
@@ -192,7 +196,7 @@ export async function validarYGuardarAcceso(
   if (typeof window === "undefined" || !window.crypto?.subtle) {
     return {
       autorizado: false,
-      error: "Abre la aplicación en HTTPS o localhost para iniciar sesión.",
+      error: "Abre la página desde su dirección segura (HTTPS) para poder entrar.",
     };
   }
 
@@ -200,7 +204,14 @@ export async function validarYGuardarAcceso(
   if (!claveLimpia) {
     return {
       autorizado: false,
-      error: "Ingresa tu clave de acceso",
+      error: "Escribe tu clave antes de entrar.",
+    };
+  }
+
+  if (claveLimpia.length > MAX_LARGO_CLAVE) {
+    return {
+      autorizado: false,
+      error: "Esa clave no coincide. Revísala e intenta de nuevo.",
     };
   }
 
@@ -212,13 +223,13 @@ export async function validarYGuardarAcceso(
     if (segundosBloqueo > 0) {
       return {
         autorizado: false,
-        error: `Demasiados intentos. Espera ${segundosBloqueo}s.`,
+        error: `Hiciste varios intentos seguidos. Espera ${segundosBloqueo} s y vuelve a intentarlo.`,
         segundosEspera: segundosBloqueo,
       };
     }
     return {
       autorizado: false,
-      error: "Clave incorrecta",
+      error: "Esa clave no coincide. Revísala e intenta de nuevo.",
     };
   }
 

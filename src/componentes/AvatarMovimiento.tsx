@@ -18,32 +18,32 @@ const CONFIG_CATEGORIA: Record<CategoriaMovimiento, ConfiguracionCategoria> = {
   animal: {
     etiqueta: "Animal Flow",
     claseColor: "avatar-animal",
-    trazo: "#facc15",
+    trazo: "#9A4D18",
   },
   piernas: {
     etiqueta: "Fuerza y Base",
     claseColor: "avatar-piernas",
-    trazo: "#34d399",
+    trazo: "#2D5F4F",
   },
   torsion: {
     etiqueta: "Torsión y Flujo",
     claseColor: "avatar-torsion",
-    trazo: "#38bdf8",
+    trazo: "#2C5E7A",
   },
   estiramiento: {
     etiqueta: "Flexibilidad",
     claseColor: "avatar-estiramiento",
-    trazo: "#a78bfa",
+    trazo: "#5F4B7A",
   },
   movilidad: {
     etiqueta: "Movilidad",
     claseColor: "avatar-movilidad",
-    trazo: "#2dd4bf",
+    trazo: "#1F6965",
   },
   meditacion: {
     etiqueta: "Meditación",
     claseColor: "avatar-meditacion",
-    trazo: "#c084fc",
+    trazo: "#5B4B78",
   },
 };
 
@@ -80,7 +80,7 @@ function SiluetaPose({ categoria, trazo }: { categoria: CategoriaMovimiento; tra
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <line x1="16" y1="60" x2="104" y2="60" stroke="rgba(255,255,255,0.16)" strokeWidth="2" strokeLinecap="round" />
+        <line x1="16" y1="60" x2="104" y2="60" stroke="rgba(28, 36, 33, 0.14)" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
@@ -96,7 +96,7 @@ function SiluetaPose({ categoria, trazo }: { categoria: CategoriaMovimiento; tra
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <line x1="22" y1="60" x2="98" y2="60" stroke="rgba(255,255,255,0.16)" strokeWidth="2" strokeLinecap="round" />
+        <line x1="22" y1="60" x2="98" y2="60" stroke="rgba(28, 36, 33, 0.14)" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
@@ -128,7 +128,7 @@ function SiluetaPose({ categoria, trazo }: { categoria: CategoriaMovimiento; tra
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <line x1="18" y1="60" x2="102" y2="60" stroke="rgba(255,255,255,0.16)" strokeWidth="2" strokeLinecap="round" />
+        <line x1="18" y1="60" x2="102" y2="60" stroke="rgba(28, 36, 33, 0.14)" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
@@ -160,7 +160,7 @@ function SiluetaPose({ categoria, trazo }: { categoria: CategoriaMovimiento; tra
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <line x1="26" y1="60" x2="94" y2="60" stroke="rgba(255,255,255,0.16)" strokeWidth="2" strokeLinecap="round" />
+      <line x1="26" y1="60" x2="94" y2="60" stroke="rgba(28, 36, 33, 0.14)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }

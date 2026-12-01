@@ -43,8 +43,8 @@ export function PlanSemanal({
           <h3>Plan semanal</h3>
         </div>
         <span>
-          Elige cualquier clase para empezar en cada día · Ritmo:{" "}
-          {progreso.frecuenciaDias === 1 ? "todos los días" : "cada 2 días"}
+          Elige desde qué clase empezar en cualquier día ·{" "}
+          {progreso.frecuenciaDias === 1 ? "Todos los días" : "Cada 2 días"}
         </span>
       </div>
 
@@ -104,7 +104,7 @@ export function PlanSemanal({
                   }
                 >
                   <option value="">
-                    {idManual ? "Automático" : "Elegir clase..."}
+                    {idManual ? "Automático" : "Elegir clase"}
                   </option>
                   {clases.map((clase, indice) => (
                     <option key={clase.id} value={clase.id}>
@@ -133,7 +133,7 @@ export function PlanSemanal({
 
       {historialReciente.length > 0 && (
         <div className="historial-sesiones">
-          <span className="historial-titulo">Clases realizadas:</span>
+          <span className="historial-titulo">Últimas clases hechas:</span>
           <div className="historial-lista">
             {historialReciente.map((registro) => (
               <button

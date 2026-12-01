@@ -69,21 +69,74 @@ export function formatearFechaCorta(fechaIso: string): string {
   }).format(fecha);
 }
 
+const CLAVES_RESERVADAS = new Set(["__proto__", "constructor", "prototype"]);
+const PATRON_FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_REGISTROS_STORAGE = 500;
+
+function esClaveSegura(clave: string): boolean {
+  const limpia = clave.trim();
+  return Boolean(limpia) && limpia.length <= 120 && !CLAVES_RESERVADAS.has(limpia);
+}
+
+function esFechaIsoValida(valor: unknown): valor is string {
+  return typeof valor === "string" && PATRON_FECHA_ISO.test(valor);
+}
+
+function sanitizarMapaFechas(crudo: unknown): Record<string, string> {
+  if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) {
+    return {};
+  }
+  const limpio: Record<string, string> = {};
+  let conteo = 0;
+  for (const [clave, fechaIso] of Object.entries(crudo as Record<string, unknown>)) {
+    if (conteo >= MAX_REGISTROS_STORAGE) {
+      break;
+    }
+    if (esClaveSegura(clave) && esFechaIsoValida(fechaIso)) {
+      limpio[clave] = fechaIso;
+      conteo += 1;
+    }
+  }
+  return limpio;
+}
+
+function sanitizarEjerciciosCompletados(crudo: unknown): Record<string, boolean> {
+  if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) {
+    return {};
+  }
+  const limpio: Record<string, boolean> = {};
+  let conteo = 0;
+  for (const [idEjercicio, marcado] of Object.entries(crudo as Record<string, unknown>)) {
+    if (conteo >= MAX_REGISTROS_STORAGE) {
+      break;
+    }
+    if (esClaveSegura(idEjercicio) && marcado === true) {
+      limpio[idEjercicio] = true;
+      conteo += 1;
+    }
+  }
+  return limpio;
+}
+
 function sincronizarHistorialInicial(
   clasesCompletadas: Record<string, string>,
   historialCrudo: unknown
 ): RegistroSesion[] {
   if (Array.isArray(historialCrudo)) {
-    return historialCrudo.filter(
-      (registro): registro is RegistroSesion =>
-        Boolean(registro) &&
-        typeof registro.claseId === "string" &&
-        typeof registro.fechaIso === "string"
-    );
+    return historialCrudo
+      .filter(
+        (registro): registro is RegistroSesion =>
+          Boolean(registro) &&
+          typeof registro === "object" &&
+          esClaveSegura(String((registro as RegistroSesion).claseId ?? "")) &&
+          esFechaIsoValida((registro as RegistroSesion).fechaIso)
+      )
+      .slice(0, MAX_REGISTROS_STORAGE);
   }
   return Object.entries(clasesCompletadas)
-    .filter(([, fechaIso]) => typeof fechaIso === "string" && Boolean(fechaIso))
-    .map(([claseId, fechaIso]) => ({ claseId, fechaIso }));
+    .filter(([claseId, fechaIso]) => esClaveSegura(claseId) && esFechaIsoValida(fechaIso))
+    .map(([claseId, fechaIso]) => ({ claseId, fechaIso }))
+    .slice(0, MAX_REGISTROS_STORAGE);
 }
 
 function sanitizarClasesAsignadas(crudo: unknown): Record<string, string> {
@@ -91,9 +144,18 @@ function sanitizarClasesAsignadas(crudo: unknown): Record<string, string> {
     return {};
   }
   const asignadas: Record<string, string> = {};
+  let conteo = 0;
   for (const [fechaIso, idClase] of Object.entries(crudo as Record<string, unknown>)) {
-    if (fechaIso && typeof idClase === "string" && idClase.trim()) {
-      asignadas[fechaIso] = idClase;
+    if (conteo >= MAX_REGISTROS_STORAGE) {
+      break;
+    }
+    if (
+      esFechaIsoValida(fechaIso) &&
+      typeof idClase === "string" &&
+      esClaveSegura(idClase)
+    ) {
+      asignadas[fechaIso] = idClase.trim();
+      conteo += 1;
     }
   }
   return asignadas;
@@ -107,14 +169,10 @@ export function cargarProgreso(): ProgresoUsuario {
     }
     const parseado = JSON.parse(guardado);
     const frecuencia: FrecuenciaDias = parseado?.frecuenciaDias === 2 ? 2 : 1;
-    const clasesCompletadas =
-      parseado?.clasesCompletadas && typeof parseado.clasesCompletadas === "object"
-        ? (parseado.clasesCompletadas as Record<string, string>)
-        : {};
-    const ejerciciosCompletados =
-      parseado?.ejerciciosCompletados && typeof parseado.ejerciciosCompletados === "object"
-        ? (parseado.ejerciciosCompletados as Record<string, boolean>)
-        : {};
+    const clasesCompletadas = sanitizarMapaFechas(parseado?.clasesCompletadas);
+    const ejerciciosCompletados = sanitizarEjerciciosCompletados(
+      parseado?.ejerciciosCompletados
+    );
     const historialSesiones = sincronizarHistorialInicial(
       clasesCompletadas,
       parseado?.historialSesiones
@@ -224,14 +282,14 @@ export function calcularPlanSiguienteClase(
 
   const detalleUltimaSesion = (() => {
     if (!ultimaFechaIso) {
-      return "Aún no has marcado tu primera clase";
+      return "Todavía no registras tu primera sesión";
     }
     const diasDesdeUltima = diferenciaEnDias(ultimaFechaIso, hoyIso);
     if (diasDesdeUltima <= 0) {
-      return "Última clase marcada hoy";
+      return "Hiciste una clase hoy";
     }
     if (diasDesdeUltima === 1) {
-      return "Última clase hecha ayer";
+      return "Tu última clase fue ayer";
     }
     return `Última clase hace ${diasDesdeUltima} días (${formatearFechaCorta(ultimaFechaIso)})`;
   })();
@@ -249,7 +307,7 @@ export function calcularPlanSiguienteClase(
   if (indiceAsignadoHoy >= 0 && !yaRegistradaAsignadaHoy) {
     return {
       claseIndice: indiceAsignadoHoy,
-      etiquetaFecha: "Programada para hoy",
+      etiquetaFecha: "Elegida para hoy",
       detalleUltimaSesion,
       completadas,
       totalClases,
@@ -260,7 +318,7 @@ export function calcularPlanSiguienteClase(
   if (!ultimaFechaIso) {
     return {
       claseIndice: indiceSiguiente >= 0 ? indiceSiguiente : null,
-      etiquetaFecha: "Lista para empezar hoy",
+      etiquetaFecha: "Lista para empezar",
       detalleUltimaSesion,
       completadas,
       totalClases,
@@ -271,7 +329,7 @@ export function calcularPlanSiguienteClase(
   if (todasCompletadas) {
     return {
       claseIndice: null,
-      etiquetaFecha: "Curso completo",
+      etiquetaFecha: "Programa completo",
       detalleUltimaSesion,
       completadas,
       totalClases,
@@ -284,7 +342,7 @@ export function calcularPlanSiguienteClase(
 
   let etiquetaFecha: string;
   if (diasRestantes <= 0) {
-    etiquetaFecha = "Te toca hoy";
+    etiquetaFecha = "Para hoy";
   } else if (diasRestantes === 1) {
     etiquetaFecha = `Mañana · ${formatearFechaCorta(fechaRecomendadaIso)}`;
   } else if (diasRestantes === 2) {
